@@ -86,8 +86,8 @@ static unsigned int g_rtp_tcp_backpressure_count = 0;                           
 #define RTP_TCP_SEND_BUFFER_SIZE (1024 * 1024)                                                                // 保留原有 TCP 发送缓冲区，吸收瞬时发送峰值
 /** @brief 避免连续请求 IDR 形成码流峰值 */
 #define RTP_IDR_REQUEST_MIN_INTERVAL_MS 500                                                                   // 避免连续请求 IDR 形成码流峰值
-/** @brief 兼顾 4G 链路流畅度与云台运动画质 */
-#define RTP_H264_MAX_BIT_RATE_KBPS 2304                                                                       // 兼顾 4G 链路流畅度与云台运动画质
+/** @brief 兼顾 4G 链路流畅度与运动画面画质 */
+#define RTP_H264_MAX_BIT_RATE_KBPS 2304                                                                       // 兼顾 4G 链路流畅度与运动画面画质
 /** @brief 固定码控选择：TD_FALSE=AVBR，TD_TRUE=CBR */
 #define RTP_H264_USE_CBR TD_FALSE                                                                             // 固定码控选择：TD_FALSE=AVBR，TD_TRUE=CBR
 /** @brief 切换为 CBR 时的固定码率 */

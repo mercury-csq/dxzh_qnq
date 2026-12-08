@@ -20,7 +20,7 @@ struct VideoPhotoRequest
     bool pending;
     /// 请求抓拍对应的视频通道。
     uint8_t channel;
-    /// 请求抓拍对应的云台预置位。
+    /// 请求抓拍的拍照预置位编号（协议字段）。
     uint8_t preset;
 
     // 默认构造为空请求，避免管线启动时误触发抓拍。

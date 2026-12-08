@@ -27,7 +27,7 @@ public:
      */
     static OnvifManager &getInstance();
 
-    // init: 如果 rtsp_url 非空，则跳过 RTSP 获取，仅初始化 PTZ
+    // init: 如果 rtsp_url 非空，则跳过 RTSP 获取
     /**
      * @brief 初始化所属模块的默认状态、配置和依赖资源。
      * @param user 摄像机认证用户名或密码。
@@ -96,8 +96,6 @@ private:
 
     /** @brief 发现的设备服务地址。 */
     char device_url_[MAX_URL];
-    /** @brief 解析得到的 PTZ SOAP 服务端点。 */
-    char ptz_endpoint_[MAX_URL];
     /** @brief 已选定的媒体 Profile 令牌。 */
     char profile_token_[MAX_TOKEN];
     /** @brief 缓存的摄像机 RTSP 输入地址。 */
@@ -106,48 +104,45 @@ private:
     char user_[64];
     /** @brief 摄像机认证密码缓冲区。 */
     char pass_[64];
-    /** @brief 设备、PTZ 和 Profile 上下文是否可用。 */
+    /** @brief 设备与 Profile 上下文是否可用。 */
     bool context_loaded_;
-    /** @brief 是否只初始化 PTZ 而跳过 RTSP 地址查询。 */
-    bool ptz_only_;
+    /** @brief 是否已显式提供 RTSP 地址并跳过 RTSP 查询。 */
+    bool skip_rtsp_discovery_;
 
     /**
-     * @brief 从缓存文件恢复设备服务地址、PTZ 端点和 Profile 令牌。
+     * @brief 从缓存文件恢复设备服务地址和 Profile 令牌。
      * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
      */
     bool loadContextFromCache();
     /**
-     * @brief 把当前设备、PTZ、Profile 和 RTSP 上下文写入缓存。
+     * @brief 把当前设备、Profile 和 RTSP 上下文写入缓存。
      * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
      */
     bool saveContextToCache();
     /**
-     * @brief 确保 ONVIF 设备上下文已加载；优先尝试从缓存读取，缓存未命中时再执行设备发现和 PTZ/RTSP 解析。
+     * @brief 确保 ONVIF 设备上下文已加载；优先尝试从缓存读取，缓存未命中时再执行设备发现和 Profile/RTSP 解析。
      * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
      */
     bool ensureContextLoaded();
 
     // 静态工具函数
-    // 发现设备、解析 PTZ 上下文、获取 RTSP URL
+    // 发现设备、解析媒体 Profile、获取 RTSP URL
     /**
-     * @brief 发现设备、解析 PTZ 上下文、获取 RTSP URL
+     * @brief 发现设备、解析媒体 Profile、获取 RTSP URL
      * @param xaddr 设备服务或媒体地址，输入/输出方向以具体操作为准。
      * @param len 对应数据区的有效长度，单位为字节。
      * @return 0 表示找到可用设备服务地址；非 0 表示发现失败。
      */
     int discoverDeviceXaddr(char *xaddr, size_t len);
-    // 解析 PTZ 上下文，获取 profile_token 和 ptz_endpoint
+    // 解析媒体服务，获取 profile_token
     /**
-     * @brief 解析 PTZ 上下文，获取 profile_token 和 ptz_endpoint
-     * @param device_url 设备服务或媒体地址，输入/输出方向以具体操作为准。
-     * @param profile_token ONVIF Profile 令牌或解析后的文本字段。
+     * @brief 解析媒体服务并获取可用的 Profile 令牌。
+     * @param device_url 设备服务或媒体地址。
+     * @param profile_token ONVIF Profile 令牌输出缓冲区。
      * @param token_len profile_token 输出容量，单位为字节并包含终止符。
-     * @param ptz_endpoint 设备服务或媒体地址，输入/输出方向以具体操作为准。
-     * @param endpoint_len ptz_endpoint 输出容量，单位为字节并包含终止符。
-     * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
+     * @return 成功获取 Profile 令牌时返回 true；失败或不满足时返回 false。
      */
-    bool resolvePtzContext(const char *device_url, char *profile_token, size_t token_len,
-                           char *ptz_endpoint, size_t endpoint_len);
+    bool resolveMediaProfile(const char *device_url, char *profile_token, size_t token_len);
     // 获取 RTSP URL，若失败则尝试 Hikvision 兼容回退
     /**
      * @brief 请求设备 RTSP 地址，标准媒体服务失败时尝试 Hikvision 兼容路径。

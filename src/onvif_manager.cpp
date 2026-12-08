@@ -424,17 +424,16 @@ void OnvifManager::makeUuid(char *buf, size_t len)
 }
 
 /// ---------- OnvifManager 成员 ----------
-/// 设备上下文缓存文件用于保存 device_url、profile_token、ptz_endpoint、rtsp_url 等关键值，
+/// 设备上下文缓存文件用于保存 device_url、profile_token、rtsp_url 等关键值，
 /// 这样在下次上电或重新初始化时可以跳过重复 ONVIF 发现，提高启动速度并减少网络探测开销。
 const char *OnvifManager::CACHE_FILE = "/tmp/onvif_device_context.cache";
 
 /*
  * @brief 初始化 OnvifManager 的状态和资源句柄；实际资源申请由后续初始化接口完成。
  */
-OnvifManager::OnvifManager() : context_loaded_(false), ptz_only_(false)
+OnvifManager::OnvifManager() : context_loaded_(false), skip_rtsp_discovery_(false)
 {
     memset(device_url_, 0, sizeof(device_url_));
-    memset(ptz_endpoint_, 0, sizeof(ptz_endpoint_));
     memset(profile_token_, 0, sizeof(profile_token_));
     memset(rtsp_url_, 0, sizeof(rtsp_url_));
     strcpy(user_, "admin");
@@ -472,11 +471,11 @@ bool OnvifManager::init(const char *user, const char *pass, const char *rtsp_url
     {
         strncpy(rtsp_url_, rtsp_url, sizeof(rtsp_url_) - 1);
         rtsp_url_[sizeof(rtsp_url_) - 1] = '\0';
-        ptz_only_ = true;
+        skip_rtsp_discovery_ = true;
     }
     else
     {
-        ptz_only_ = false;
+        skip_rtsp_discovery_ = false;
     }
     context_loaded_ = false;
     // 确保上下文已加载（从缓存或发现设备）
@@ -520,7 +519,7 @@ bool OnvifManager::getProfileToken(char *out_token, size_t size) const
 
 // ---------- 私有缓存和发现 ----------
 /*
- * @brief 从缓存文件恢复设备服务地址、PTZ 端点和 Profile 令牌。
+ * @brief 从缓存文件恢复设备服务地址和 Profile 令牌。
  * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
  */
 bool OnvifManager::loadContextFromCache()
@@ -539,19 +538,17 @@ bool OnvifManager::loadContextFromCache()
             continue;
         if (strcmp(key, "device_url") == 0)
             strncpy(device_url_, val, sizeof(device_url_) - 1);
-        else if (strcmp(key, "ptz_endpoint") == 0)
-            strncpy(ptz_endpoint_, val, sizeof(ptz_endpoint_) - 1);
         else if (strcmp(key, "profile_token") == 0)
             strncpy(profile_token_, val, sizeof(profile_token_) - 1);
         else if (strcmp(key, "rtsp_url") == 0)
             strncpy(rtsp_url_, val, sizeof(rtsp_url_) - 1);
     }
     fclose(fp);
-    return (device_url_[0] && ptz_endpoint_[0] && profile_token_[0] && rtsp_url_[0]);
+    return (device_url_[0] && profile_token_[0] && rtsp_url_[0]);
 }
 
 /*
- * @brief 把当前设备、PTZ、Profile 和 RTSP 上下文写入缓存。
+ * @brief 把当前设备、Profile 和 RTSP 上下文写入缓存。
  * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
  */
 bool OnvifManager::saveContextToCache()
@@ -560,27 +557,26 @@ bool OnvifManager::saveContextToCache()
     if (!fp)
         return false;
     fprintf(fp, "device_url=%s\n", device_url_);
-    fprintf(fp, "ptz_endpoint=%s\n", ptz_endpoint_);
     fprintf(fp, "profile_token=%s\n", profile_token_);
     fprintf(fp, "rtsp_url=%s\n", rtsp_url_);
     fclose(fp);
     return true;
 }
 
-// 确保 ONVIF 设备上下文已加载；优先尝试从缓存读取，缓存未命中时再执行设备发现和 PTZ/RTSP 解析。
+// 确保 ONVIF 设备上下文已加载；优先尝试从缓存读取，缓存未命中时再执行设备发现和 Profile/RTSP 解析。
 // 这样可以同时兼顾启动速度和可恢复性：
 // - 设备未改变时，利用缓存快速恢复；
 // - 设备已变更或缓存失效时，重新发现并刷新上下文；
-// - 若主流程只需要 PTZ 控制，则允许传入 ptz_only_ 模式直接跳过 RTSP 解析。
+// - 若已显式提供 RTSP 地址，则跳过 RTSP 查询。
 /*
- * @brief 确保 ONVIF 设备上下文已加载；优先尝试从缓存读取，缓存未命中时再执行设备发现和 PTZ/RTSP 解析。
+ * @brief 确保 ONVIF 设备上下文已加载；优先尝试从缓存读取，缓存未命中时再执行设备发现和 Profile/RTSP 解析。
  * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
  */
 bool OnvifManager::ensureContextLoaded()
 {
     // 优先复用已加载状态和完整缓存；
-    // 否则发现设备并解析 PTZ 上下文。
-    // 仅 PTZ 模式可跳过 RTSP 查询，成功后更新缓存和加载标志。
+    // 否则发现设备并解析媒体 Profile。
+    // 已提供 RTSP 地址时跳过 RTSP 查询，成功后更新缓存和加载标志。
     if (context_loaded_)
         return true;
     if (loadContextFromCache())
@@ -593,13 +589,12 @@ bool OnvifManager::ensureContextLoaded()
         fprintf(stderr, "Device discovery failed\n");
         return false;
     }
-    if (!resolvePtzContext(device_url_, profile_token_, sizeof(profile_token_),
-                           ptz_endpoint_, sizeof(ptz_endpoint_)))
+    if (!resolveMediaProfile(device_url_, profile_token_, sizeof(profile_token_)))
     {
-        fprintf(stderr, "Failed to resolve PTZ context\n");
+        fprintf(stderr, "Failed to resolve media profile\n");
         return false;
     }
-    if (!ptz_only_)
+    if (!skip_rtsp_discovery_)
     {
         if (!getRtspUri(device_url_, rtsp_url_, sizeof(rtsp_url_)))
         {
@@ -618,9 +613,9 @@ bool OnvifManager::ensureContextLoaded()
 // ---------- 发现 ----------
 // 使用 ONVIF 设备发现（Probe）机制在局域网中搜索符合 NetworkVideoTransmitter 的设备。
 // 这一步通过 UDP 多播发送探测报文，并读取设备返回的 XAddrs 字段，最终拿到设备的 HTTP 服务地址。
-// 这是整个 ONVIF 流程的起点；如果这里失败，后续 PTZ/RTSP 上下文解析都无法继续。
+// 这是整个 ONVIF 流程的起点；如果这里失败，后续 Profile/RTSP 上下文解析都无法继续。
 /*
- * @brief 发现设备、解析 PTZ 上下文、获取 RTSP URL
+ * @brief 发现设备、解析媒体 Profile、获取 RTSP URL
  * @return 0 表示找到可用设备服务地址；非 0 表示发现失败。
  */
 int OnvifManager::discoverDeviceXaddr(char *xaddr, size_t len)
@@ -867,208 +862,6 @@ static int get_media_service_xaddr_soap(const char *device_url, const char *user
     return result;
 }
 
-// --------- 获取 PTZ 服务地址（SOAP） ----------
-/**
- * @brief 确保 WSSE 认证
- * @param device_url 设备服务或媒体地址，输入/输出方向以具体操作为准。
- * @param user 摄像机认证用户名或密码。
- * @param pass 摄像机认证用户名或密码。
- * @param ptz_xaddr 设备服务或媒体地址，输入/输出方向以具体操作为准。
- * @param ptz_xaddr_len 对应输出缓冲区的容量，单位为字节；字符串容量应包含终止符。
- * @return 0 表示调用成功；非 0 为初始化、认证、解析或 SOAP 操作错误。
- */
-static int get_ptz_service_xaddr_soap(const char *device_url, const char *user, const char *pass,
-                                      char *ptz_xaddr, size_t ptz_xaddr_len)
-{
-    struct soap *soap = init_soap(device_url, user, pass);
-    if (!soap)
-        return -1;
-    // 确保 WSSE 认证
-    if (ensure_wsse_auth(soap, user, pass) != 0)
-    {
-        soap_destroy(soap);
-        soap_end(soap);
-        soap_free(soap);
-        return -1;
-    }
-    struct _tds__GetCapabilities request;                                   //  请求结构体
-    struct _tds__GetCapabilitiesResponse response;                          // 响应结构体
-    enum tt__CapabilityCategory category = tt__CapabilityCategory__PTZ;     // 请求 PTZ 能力
-    request.__sizeCategory = 1;                                             // 请求类别数量
-    request.Category = &category;                                           // 设置请求类别为 PTZ
-    char endpoint_copy[MAX_URL];                                            // 复制 SOAP 端点地址
-    strncpy(endpoint_copy, soap->endpoint, sizeof(endpoint_copy) - 1);
-    endpoint_copy[sizeof(endpoint_copy) - 1] = '\0';
-    struct sigaction sa_new, sa_old;
-    memset(&sa_new, 0, sizeof(sa_new));
-    sa_new.sa_handler = soap_alarm_handler;
-    sigemptyset(&sa_new.sa_mask);
-    sigaction(SIGALRM, &sa_new, &sa_old);
-    errno = 0;
-    alarm(SOAP_CALL_HARD_TIMEOUT_SEC);
-    g_last_www_authenticate[0] = '\0';
-    g_prev_parsehdr = soap->fparsehdr;
-    soap->fparsehdr = capture_http_headers;
-    int call_ret = soap_call___tds__GetCapabilities(soap, endpoint_copy, NULL, &request, response);
-    if (soap)
-        soap->fparsehdr = g_prev_parsehdr;
-    int call_errno = errno;
-    alarm(0);
-    sigaction(SIGALRM, &sa_old, NULL);
-    if (call_ret != SOAP_OK && soap->error == 401 && strncmp(g_last_www_authenticate, "Digest ", 7) == 0)
-    {
-        char digest_header[1536] = {0};
-        if (build_http_digest_header(endpoint_copy, "POST", user, pass,
-                                     digest_header, sizeof(digest_header)) == 0)
-        {
-            soap_destroy(soap);
-            soap_end(soap);
-            soap->error = SOAP_OK;
-            soap->userid = NULL;
-            soap->passwd = NULL;
-            if (ensure_wsse_auth(soap, user, pass) == 0)
-            {
-                soap->http_extra_header = digest_header;
-                errno = 0;
-                alarm(SOAP_CALL_HARD_TIMEOUT_SEC);
-                g_last_www_authenticate[0] = '\0';
-                g_prev_parsehdr = soap->fparsehdr;
-                soap->fparsehdr = capture_http_headers;
-                call_ret = soap_call___tds__GetCapabilities(soap, endpoint_copy, NULL, &request, response);
-                if (soap)
-                    soap->fparsehdr = g_prev_parsehdr;
-                call_errno = errno;
-                alarm(0);
-            }
-            soap->userid = user;
-            soap->passwd = pass;
-        }
-    }
-    int result = -1;
-    if (call_ret == SOAP_OK && response.Capabilities && response.Capabilities->PTZ &&
-        response.Capabilities->PTZ->XAddr && response.Capabilities->PTZ->XAddr[0] != '\0')
-    {
-        strncpy(ptz_xaddr, response.Capabilities->PTZ->XAddr, ptz_xaddr_len - 1);
-        ptz_xaddr[ptz_xaddr_len - 1] = '\0';
-        result = 0;
-    }
-    else
-    {
-        if (call_ret != SOAP_OK)
-        {
-            if (call_errno == EINTR)
-                fprintf(stderr, "[gsoap] GetCapabilities(PTZ) timeout\n");
-            log_soap_failure(soap, "GetCapabilities(PTZ)", endpoint_copy);
-        }
-    }
-    soap_destroy(soap);
-    soap_end(soap);
-    soap_free(soap);
-    return result;
-}
-
-/**
- * @brief 通过 ONVIF GetServices 查询 PTZ 服务地址。
- * @param device_url 设备服务或媒体地址，输入/输出方向以具体操作为准。
- * @param user 摄像机认证用户名或密码。
- * @param pass 摄像机认证用户名或密码。
- * @param ptz_xaddr 设备服务或媒体地址，输入/输出方向以具体操作为准。
- * @param ptz_xaddr_len 对应输出缓冲区的容量，单位为字节；字符串容量应包含终止符。
- * @return 0 表示调用成功；非 0 为初始化、认证、解析或 SOAP 操作错误。
- */
-static int get_ptz_service_xaddr_via_services_soap(const char *device_url, const char *user, const char *pass,
-                                                   char *ptz_xaddr, size_t ptz_xaddr_len)
-{
-    struct soap *soap = init_soap(device_url, user, pass);
-    if (!soap)
-        return -1;
-    if (ensure_wsse_auth(soap, user, pass) != 0)
-    {
-        soap_destroy(soap);
-        soap_end(soap);
-        soap_free(soap);
-        return -1;
-    }
-    struct _tds__GetServices request;
-    struct _tds__GetServicesResponse response;
-    request.IncludeCapability = false;
-    char endpoint_copy[MAX_URL];
-    strncpy(endpoint_copy, soap->endpoint, sizeof(endpoint_copy) - 1);
-    endpoint_copy[sizeof(endpoint_copy) - 1] = '\0';
-    struct sigaction sa_new, sa_old;
-    memset(&sa_new, 0, sizeof(sa_new));
-    sa_new.sa_handler = soap_alarm_handler;
-    sigemptyset(&sa_new.sa_mask);
-    sigaction(SIGALRM, &sa_new, &sa_old);
-    errno = 0;
-    alarm(SOAP_CALL_HARD_TIMEOUT_SEC);
-    g_last_www_authenticate[0] = '\0';
-    g_prev_parsehdr = soap->fparsehdr;
-    soap->fparsehdr = capture_http_headers;
-    int call_ret = soap_call___tds__GetServices(soap, endpoint_copy, NULL, &request, response);
-    if (soap)
-        soap->fparsehdr = g_prev_parsehdr;
-    int call_errno = errno;
-    alarm(0);
-    sigaction(SIGALRM, &sa_old, NULL);
-    if (call_ret != SOAP_OK && soap->error == 401 && strncmp(g_last_www_authenticate, "Digest ", 7) == 0)
-    {
-        char digest_header[1536] = {0};
-        if (build_http_digest_header(endpoint_copy, "POST", user, pass,
-                                     digest_header, sizeof(digest_header)) == 0)
-        {
-            soap_destroy(soap);
-            soap_end(soap);
-            soap->error = SOAP_OK;
-            soap->userid = NULL;
-            soap->passwd = NULL;
-            if (ensure_wsse_auth(soap, user, pass) == 0)
-            {
-                soap->http_extra_header = digest_header;
-                errno = 0;
-                alarm(SOAP_CALL_HARD_TIMEOUT_SEC);
-                g_last_www_authenticate[0] = '\0';
-                g_prev_parsehdr = soap->fparsehdr;
-                soap->fparsehdr = capture_http_headers;
-                call_ret = soap_call___tds__GetServices(soap, endpoint_copy, NULL, &request, response);
-                if (soap)
-                    soap->fparsehdr = g_prev_parsehdr;
-                call_errno = errno;
-                alarm(0);
-            }
-            soap->userid = user;
-            soap->passwd = pass;
-        }
-    }
-    int result = -1;
-    if (call_ret == SOAP_OK)
-    {
-        for (int i = 0; i < response.__sizeService; ++i)
-        {
-            tds__Service *svc = response.Service ? response.Service[i] : NULL;
-            if (!svc || !svc->Namespace || !svc->XAddr)
-                continue;
-            if (strstr(svc->Namespace, "/ptz/wsdl") || strstr(svc->Namespace, "ptz"))
-            {
-                strncpy(ptz_xaddr, svc->XAddr, ptz_xaddr_len - 1);
-                ptz_xaddr[ptz_xaddr_len - 1] = '\0';
-                result = 0;
-                break;
-            }
-        }
-    }
-    else
-    {
-        if (call_errno == EINTR)
-            fprintf(stderr, "[gsoap] GetServices timeout\n");
-        log_soap_failure(soap, "GetServices", endpoint_copy);
-    }
-    soap_destroy(soap);
-    soap_end(soap);
-    soap_free(soap);
-    return result;
-}
-
 /**
  * @brief 查询媒体 Profile 并选取可用的配置令牌。
  * @param endpoint 设备服务或媒体地址，输入/输出方向以具体操作为准。
@@ -1076,11 +869,10 @@ static int get_ptz_service_xaddr_via_services_soap(const char *device_url, const
  * @param pass 摄像机认证用户名或密码。
  * @param token ONVIF Profile 令牌或解析后的文本字段。
  * @param token_len 对应输出缓冲区的容量，单位为字节；字符串容量应包含终止符。
- * @param require_ptz_profile true 时仅选择带 PTZ 配置的媒体 Profile。
  * @return 0 表示调用成功；非 0 为初始化、认证、解析或 SOAP 操作错误。
  */
 static int get_profile_token_soap(const char *endpoint, const char *user, const char *pass,
-                                  char *token, size_t token_len, int require_ptz_profile)
+                                  char *token, size_t token_len)
 {
     struct soap *soap = init_soap(endpoint, user, pass);
     if (!soap)
@@ -1145,22 +937,14 @@ static int get_profile_token_soap(const char *endpoint, const char *user, const 
     int result = -1;
     if (call_ret == SOAP_OK && response.__sizeProfiles > 0 && response.Profiles)
     {
-        for (int pass2 = 0; pass2 < 2; ++pass2)
+        for (int i = 0; i < response.__sizeProfiles; ++i)
         {
-            int enforce_ptz = (pass2 == 0) ? require_ptz_profile : 0;
-            for (int i = 0; i < response.__sizeProfiles; ++i)
-            {
-                if (!response.Profiles[i] || !response.Profiles[i]->token || response.Profiles[i]->token[0] == '\0')
-                    continue;
-                if (enforce_ptz && (!response.Profiles[i]->Configurations || !response.Profiles[i]->Configurations->PTZ))
-                    continue;
-                strncpy(token, response.Profiles[i]->token, token_len - 1);
-                token[token_len - 1] = '\0';
-                result = 0;
-                break;
-            }
-            if (result == 0 || !require_ptz_profile)
-                break;
+            if (!response.Profiles[i] || !response.Profiles[i]->token || response.Profiles[i]->token[0] == '\0')
+                continue;
+            strncpy(token, response.Profiles[i]->token, token_len - 1);
+            token[token_len - 1] = '\0';
+            result = 0;
+            break;
         }
     }
     else
@@ -1276,93 +1060,6 @@ static int get_stream_uri_soap(const char *profile_token, const char *endpoint,
     return result;
 }
 
-/**
- * @brief 请求当前 Profile 的 PTZ 状态并复制输出结果。
- * @param profile_token ONVIF Profile 令牌或解析后的文本字段。
- * @param endpoint 设备服务或媒体地址，输入/输出方向以具体操作为准。
- * @param user 摄像机认证用户名或密码。
- * @param pass 摄像机认证用户名或密码。
- * @param response 待解析、匹配或记录的文本/原始字段。
- * @return 0 表示调用成功；非 0 为初始化、认证、解析或 SOAP 操作错误。
- */
-static int get_ptz_status_soap(const char *profile_token, const char *endpoint,
-                               const char *user, const char *pass,
-                               struct _ns2__GetStatusResponse *response)
-{
-    struct soap *soap = init_soap(endpoint, user, pass);
-    if (!soap)
-        return -1;
-    if (ensure_wsse_auth(soap, user, pass) != 0)
-    {
-        soap_destroy(soap);
-        soap_end(soap);
-        soap_free(soap);
-        return -1;
-    }
-    struct _ns2__GetStatus request;
-    char endpoint_copy[MAX_URL], digest_header[1536] = {0};
-    strncpy(endpoint_copy, soap->endpoint, sizeof(endpoint_copy) - 1);
-    endpoint_copy[sizeof(endpoint_copy) - 1] = '\0';
-    request.ProfileToken = (char *)profile_token;
-    struct sigaction sa_new, sa_old;
-    memset(&sa_new, 0, sizeof(sa_new));
-    sa_new.sa_handler = soap_alarm_handler;
-    sigemptyset(&sa_new.sa_mask);
-    sigaction(SIGALRM, &sa_new, &sa_old);
-    errno = 0;
-    alarm(SOAP_CALL_HARD_TIMEOUT_SEC);
-    g_last_www_authenticate[0] = '\0';
-    g_prev_parsehdr = soap->fparsehdr;
-    soap->fparsehdr = capture_http_headers;
-    int call_ret = soap_call___ns2__GetStatus(soap, endpoint_copy, NULL, &request, *response);
-    if (soap)
-        soap->fparsehdr = g_prev_parsehdr;
-    int call_errno = errno;
-    alarm(0);
-    sigaction(SIGALRM, &sa_old, NULL);
-    if (call_ret != SOAP_OK && soap->error == 401 && strncmp(g_last_www_authenticate, "Digest ", 7) == 0)
-    {
-        if (build_http_digest_header(endpoint_copy, "POST", user, pass,
-                                     digest_header, sizeof(digest_header)) == 0)
-        {
-            soap_destroy(soap);
-            soap_end(soap);
-            soap->error = SOAP_OK;
-            soap->userid = NULL;
-            soap->passwd = NULL;
-            if (ensure_wsse_auth(soap, user, pass) == 0)
-            {
-                soap->http_extra_header = digest_header;
-                errno = 0;
-                alarm(SOAP_CALL_HARD_TIMEOUT_SEC);
-                g_last_www_authenticate[0] = '\0';
-                g_prev_parsehdr = soap->fparsehdr;
-                soap->fparsehdr = capture_http_headers;
-                call_ret = soap_call___ns2__GetStatus(soap, endpoint_copy, NULL, &request, *response);
-                if (soap)
-                    soap->fparsehdr = g_prev_parsehdr;
-                call_errno = errno;
-                alarm(0);
-            }
-            soap->userid = user;
-            soap->passwd = pass;
-        }
-    }
-    int result = -1;
-    if (call_ret == SOAP_OK)
-        result = 0;
-    else
-    {
-        if (call_errno == EINTR)
-            fprintf(stderr, "[gsoap] GetStatus timeout\n");
-        log_soap_failure(soap, "GetStatus", endpoint_copy);
-    }
-    soap_destroy(soap);
-    soap_end(soap);
-    soap_free(soap);
-    return result;
-}
-
 // ---------- 辅助工具函数 ----------
 /**
  * @brief 去重后将候选 ONVIF 服务地址追加到固定容量数组。
@@ -1419,41 +1116,6 @@ static int build_endpoint_candidates(const char *device_url, char endpoints[][MA
     return count;
 }
 
-/**
- * @brief 组合已发现端点与兼容路径，生成 PTZ 服务候选列表。
- * @param device_url 设备服务或媒体地址，输入/输出方向以具体操作为准。
- * @param endpoints 服务端点候选数组，输出容量须满足当前实现的上限。
- * @param max_count 候选数组可容纳的最大条目数。
- * @return 写入候选数组的 PTZ 地址数量。
- */
-static int build_ptz_endpoint_candidates(const char *device_url, char endpoints[][MAX_URL], int max_count)
-{
-    // 保留设备主机和端口，组合兼容的 PTZ 路径与原始地址；
-    // 去重后按候选顺序尝试。
-    char host[256] = {0}, path[256] = {0};
-    int port = DEFAULT_HTTP_PORT, count = 0;
-    if (!device_url || !endpoints || max_count <= 0)
-        return 0;
-    if (!OnvifManager::parseUrl(device_url, host, sizeof(host), &port, path, sizeof(path)))
-    {
-        return append_unique_endpoint(endpoints, count, max_count, device_url);
-    }
-    const int is_ipv6 = strchr(host, ':') != NULL;
-    const char *fmt = is_ipv6 ? "http://[%s]:%d%s" : "http://%s:%d%s";
-    char candidate[MAX_URL];
-    snprintf(candidate, sizeof(candidate), fmt, host, port, "/onvif/ptz_service");
-    count = append_unique_endpoint(endpoints, count, max_count, candidate);
-    snprintf(candidate, sizeof(candidate), fmt, host, port, "/onvif/PTZ");
-    count = append_unique_endpoint(endpoints, count, max_count, candidate);
-    snprintf(candidate, sizeof(candidate), fmt, host, port, "/onvif/ptz");
-    count = append_unique_endpoint(endpoints, count, max_count, candidate);
-    if (strstr(path, "/device_service") == NULL)
-    {
-        count = append_unique_endpoint(endpoints, count, max_count, device_url);
-    }
-    return count;
-}
-
 // ---------- OnvifManager 成员方法（调用上述静态函数） ----------
 /*
  * @brief 请求设备 RTSP 地址，标准媒体服务失败时尝试 Hikvision 兼容路径。
@@ -1477,7 +1139,7 @@ bool OnvifManager::getRtspUri(const char *device_url, char *rtsp, size_t rtsp_le
         if (strstr(endpoints[i], "/device_service") != NULL)
             continue;
         char token[MAX_TOKEN] = {0};
-        if (get_profile_token_soap(endpoints[i], user_, pass_, token, sizeof(token), 0) == 0)
+        if (get_profile_token_soap(endpoints[i], user_, pass_, token, sizeof(token)) == 0)
         {
             if (get_stream_uri_soap(token, endpoints[i], user_, pass_, rtsp, rtsp_len) == 0)
                 return true;
@@ -1487,14 +1149,14 @@ bool OnvifManager::getRtspUri(const char *device_url, char *rtsp, size_t rtsp_le
 }
 
 /*
- * @brief 解析 PTZ 上下文，获取 profile_token 和 ptz_endpoint
- * @param profile_token_len 对应输出缓冲区的容量，单位为字节；字符串容量应包含终止符。
- * @param ptz_endpoint_len 对应输出缓冲区的容量，单位为字节；字符串容量应包含终止符。
- * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
+ * @brief 解析媒体服务并获取可用的 Profile 令牌。
+ * @param device_url 设备服务地址。
+ * @param profile_token 输出缓冲区，用于保存解析到的 Profile 令牌。
+ * @param profile_token_len 输出缓冲区容量，单位为字节并包含终止符。
+ * @return 成功获取 Profile 令牌时返回 true。
  */
-bool OnvifManager::resolvePtzContext(const char *device_url,
-                                     char *profile_token, size_t profile_token_len,
-                                     char *ptz_endpoint, size_t ptz_endpoint_len)
+bool OnvifManager::resolveMediaProfile(const char *device_url,
+                                       char *profile_token, size_t profile_token_len)
 {
     char media_xaddr[MAX_URL] = {0};
     if (get_media_service_xaddr_soap(device_url, user_, pass_, media_xaddr, sizeof(media_xaddr)) != 0)
@@ -1506,45 +1168,14 @@ bool OnvifManager::resolvePtzContext(const char *device_url,
     for (int i = 0; i < guessed_media_count; ++i)
         media_count = append_unique_endpoint(media_endpoints, media_count, 5, guessed_media[i]);
 
-    bool token_found = false;
     for (int i = 0; i < media_count; ++i)
     {
         if (strstr(media_endpoints[i], "/device_service") != NULL)
             continue;
         if (get_profile_token_soap(media_endpoints[i], user_, pass_,
-                                   profile_token, profile_token_len, 1) == 0)
-        {
-            token_found = true;
-            break;
-        }
-    }
-    if (!token_found || profile_token[0] == '\0')
-        return false;
-
-    char ptz_xaddr[MAX_URL] = {0};
-    if (get_ptz_service_xaddr_via_services_soap(device_url, user_, pass_, ptz_xaddr, sizeof(ptz_xaddr)) != 0 &&
-        get_ptz_service_xaddr_soap(device_url, user_, pass_, ptz_xaddr, sizeof(ptz_xaddr)) != 0)
-    {
-        // 如果发现失败，继续尝试猜测
-    }
-    char ptz_endpoints[5][MAX_URL] = {{0}};
-    int ptz_count = 0;
-    if (ptz_xaddr[0] != '\0')
-        ptz_count = append_unique_endpoint(ptz_endpoints, ptz_count, 5, ptz_xaddr);
-    char guessed_ptz[4][MAX_URL] = {{0}};
-    int guessed_ptz_count = build_ptz_endpoint_candidates(device_url, guessed_ptz, 4);
-    for (int i = 0; i < guessed_ptz_count; ++i)
-        ptz_count = append_unique_endpoint(ptz_endpoints, ptz_count, 5, guessed_ptz[i]);
-
-    for (int i = 0; i < ptz_count; ++i)
-    {
-        struct _ns2__GetStatusResponse status_response;
-        if (get_ptz_status_soap(profile_token, ptz_endpoints[i], user_, pass_, &status_response) == 0)
-        {
-            strncpy(ptz_endpoint, ptz_endpoints[i], ptz_endpoint_len - 1);
-            ptz_endpoint[ptz_endpoint_len - 1] = '\0';
+                                   profile_token, profile_token_len) == 0 &&
+            profile_token[0] != '\0')
             return true;
-        }
     }
     return false;
 }

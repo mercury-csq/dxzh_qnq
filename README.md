@@ -139,7 +139,6 @@ eth0 多播探测
 ONVIF 探测和能力查询是有成本的，所以程序会把关键上下文保存到 `/tmp/onvif_device_context.cache`，包括：
 
 - `device_url`
-- `ptz_endpoint`
 - `profile_token`
 - `rtsp_url`
 
@@ -350,7 +349,7 @@ target_clear_seconds 60
 
 7. 改善运动画面的编码质量。
    - H.264 由固定 1500 kbps CBR 改为分辨率自适应 AVBR，1080p 运动峰值限制为 2304 kbps，其他分辨率按像素数缩放并限制在 1024 到 2304 kbps；
-   - 静止画面维持较低输出，云台移动导致画面复杂度上升时允许码率增长，减少运动区域的大块马赛克；
+   - 静止画面维持较低输出，画面运动剧烈导致复杂度上升时允许码率增长，减少运动区域的大块马赛克；
    - GOP 按实际帧率设置为约 1 秒，降低频繁 IDR 造成的瞬时发送峰值；新会话和 TCP 重连仍会主动请求 IDR。
 
 ### 关键日志说明
@@ -501,7 +500,7 @@ cd /path/to/onvif_demo
 2. 从当前工作目录加载 `./rtsp_auth.conf`；文件不存在时创建默认配置。
 3. 使用配置中的账号密码初始化 `OnvifManager`，并用于 RTSP URL 认证。
 4. 优先读取 `/tmp/onvif_device_context.cache`；缓存不存在时，从 `eth0` 执行 WS-Discovery。
-5. 获取 PTZ 上下文和 RTSP URL，失败时尝试海康路径 `/Streaming/Channels/101`。
+5. 获取媒体 Profile 和 RTSP URL，失败时尝试海康路径 `/Streaming/Channels/101`。
 6. 在 `iface_name:20010` 启动 UDP 接收和分发线程，确认回调全部注册后向初始主站发送 `00H` 开机联络包；收到合法帧后切换到实际来源地址。
 7. WiFi 成功后启动本地 RTSP 服务 `0.0.0.0:554/live0`；WiFi 启动失败时跳过本地 RTSP，其他处理继续。
 8. 初始化照片目录、HZK16 字库和 `/dev/ttyUSB0` 信号采集线程。
@@ -602,7 +601,6 @@ checksum = ~(sum(bytes[1 .. 9+N]) & 0xFF)
 | `85H` | 图像数据 | 通道 1 + 预置位 1 + 包号 2 + JPEG 数据 | 每包 JPEG 载荷最大 1024 字节 |
 | `86H` | 图像结束 | 通道 1 + 预置位 1 | 全部数据发送后延迟 2 秒发送 |
 | `87H` | 补包请求 | 通道 1 + 预置位 1 + 补包数 1 + 包号列表 | 补包数为 0 表示主站已完整接收 |
-| `88H` | 摄像机控制 | 密码 4 + 通道 1 + 动作 1 + 参数 1 | 调用 ONVIF PTZ、预置位或扩展动作 |
 | `89H` | 开始视频上送 | 通道、码流、协议、IP、端口、SSRC，共 13 字节 | 建立 RTP UDP/TCP 输出目标 |
 | `8AH` | 停止视频上送 | 通道 1 + 码流 1 + SSRC 4 | 校验会话后关闭 RTP socket 并返回结果 |
 | `D4H` | HTTP(S) 文件下发 | 密码 4 + 文件名 64 + 大小 4 + 校验方式 1 + 校验值 64 + HTTP/HTTPS URL | 原样应答后异步下载、校验并发布到 `received_files` |

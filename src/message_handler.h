@@ -142,7 +142,7 @@ public:
      * @param data 输入数据；可访问范围由对应长度参数限定。
      * @param size 对应数据区的有效长度，单位为字节。
      * @param channel 协议通道号，从 1 开始计数。
-     * @param preset 预置位或巡航编号，具体支持范围取决于摄像机。
+     * @param preset 拍照预置位编号（协议字段）。
      * @param capture_timestamp_ms 抓拍时刻的毫秒时间戳，0 时由上传流程选择当前时间。
      * @return 成功提交到照片上传状态机时返回 true；忙或参数无效时返回 false。
      */
@@ -158,7 +158,7 @@ public:
     /**
      * @brief 抓拍时上报智能分析告警（A7H），收到主站 AAH 后停止重发。
      * @param channel 协议通道号，从 1 开始计数。
-     * @param preset 预置位或巡航编号，具体支持范围取决于摄像机。
+     * @param preset 拍照预置位编号（协议字段）。
      * @param targets AI 目标集合，内容由协议结构定义。
      * @param image_path 配套图像路径，用于告警关联或结果落盘。
      * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
