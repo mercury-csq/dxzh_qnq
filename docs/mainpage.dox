@@ -2,7 +2,7 @@
  * @mainpage Hi3519DV500 ONVIF 终端源码说明
  *
  * @section architecture 模块与数据流
- * onvif_tool.cpp 负责进程启动、信号退出、硬件适配、检测告警和雷视融合。
+ * main.cpp 负责进程启动、信号退出、硬件适配、检测告警和雷视融合。
  * VideoPipeline 从 RTSP 拉取压缩包，经 FFmpeg parser、MPP VDEC/VPSS、
  * YOLO 推理及叠加后交给 VENC，分别输出到本地 RTSP 和主站 RTP。
  * video_pipeline_internal.h 定义内部共享上下文，其句柄不能复制后重复释放。

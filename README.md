@@ -159,7 +159,7 @@ ONVIF 负责“发现和描述设备”，而视频解码、编码、RTP 上送�
 ### 9. 代码层面的结构对应
 
 - [src/onvif_manager.cpp](src/onvif_manager.cpp)：负责发现、认证、获取 Profile/RTSP 和上下文缓存；
-- [src/onvif_tool.cpp](src/onvif_tool.cpp)：负责程序启动、调用 `OnvifManager`，并装配视频处理对象及平台业务适配；
+- [src/main.cpp](src/main.cpp)：负责程序启动、调用 `OnvifManager`，并装配视频处理对象及平台业务适配；
 - [src/video_pipeline.h](src/video_pipeline.h)：定义 RTSP 拉流、MPP 编解码、AI 处理和 RTP 控制的统一生命周期接口；
 - [src/video_pipeline.cpp](src/video_pipeline.cpp)：实现视频处理对象的生命周期、RTSP 拉流主循环和业务帧处理；
 - [src/video_pipeline_internal.h](src/video_pipeline_internal.h)：声明视频处理依赖的 RTSP、MPP、YOLO 和 RTP 内部适配接口；
@@ -209,7 +209,7 @@ UDP 接收线程只负责校验和入队，分发线程负责业务回调；协�
 
 | 文件 | 职责 |
 | --- | --- |
-| `src/onvif_tool.cpp` | 主程序、YOLO/RTP/本地 RTSP 平台适配和平台业务辅助函数 |
+| `src/main.cpp` | 主程序、YOLO/RTP/本地 RTSP 平台适配和平台业务辅助函数 |
 | `src/video_pipeline.cpp` | `VideoPipeline` 实现、RTSP 拉流主循环和业务帧处理 |
 | `src/video_pipeline_internal.cpp` | RTSP 流发现、FFmpeg 中断处理、RTSP 包队列、MPP 解码生命周期、YOLO 推理线程和 VENC 编码/取流 |
 | `src/video_pipeline_internal.h` | 视频内部适配类型、MPP 状态和跨文件接口声明 |
@@ -232,7 +232,7 @@ UDP 接收线程只负责校验和入队，分发线程负责业务回调；协�
 | ONVIF 多播 | `239.255.255.250:3702` | 接收超时 8 秒 |
 | 平台通信网卡 | `udp_online.conf` 的 `iface_name`（默认 `eth1`） | UDP 控制和 RTP 上送均使用该网卡 |
 | 主站初始目标 | `udp_online.conf` 的 `target_ip:target_port` | 收到合法帧后自动学习实际来源 |
-| 本地控制端口 | UDP `20010` | `onvif_tool.cpp` 当前固定传入 `udp.initFromConfig(20010, ...)`，绑定 `iface_name` 对应地址 |
+| 本地控制端口 | UDP `20010` | `main.cpp` 当前固定传入 `udp.initFromConfig(20010, ...)`，绑定 `iface_name` 对应地址 |
 | 设备编号 | `udp_online.conf` 的 `device_id`（默认 ASCII `DXCSQ1`） | 帧中 6 字节为 `44 58 43 53 51 31` |
 | 摄像机账号 | `rtsp_auth.conf` 中的 `user` | 文件不存在时默认为 `admin` |
 | 摄像机密码 | `rtsp_auth.conf` 中的 `pass` | 文件不存在时默认为 `dx123456` |
@@ -401,7 +401,7 @@ make -j4
 
 当前代理已按 GPIO73 启用。GPIO58、GPIO70、GPIO72 和 GPIO73 必须在自启脚本中完成导出并配置为输出；程序只写 `/sys/class/gpio/gpioN/value`，不会修改 GPIO 的导出和方向配置。GPIO77 不再由程序控制。进程需要具备写 GPIO 电平和读写串口的权限。代理固定使用 115200、8N1、无流控，并在 `tcdrain()` 确认发送完毕后切回接收态。若 GPIO 或串口初始化失败，本次融合会被禁用并记录明确错误，不会影响视频和协议线程。
 
-报警灯使用 GPIO72，低电平打开，检测到 AI 目标时点亮，连续无检测框达到 1 分钟后关闭。GPIO70 为音频供电开关（低电平打开），完整控制函数已写入 `src/onvif_tool.cpp`，但启动、报警、无目标和退出四个调用点当前均保留为注释；需要启用时取消对应 `set_audio_power(...)` 调用的注释即可，音频播放逻辑保持不变。
+报警灯使用 GPIO72，低电平打开，检测到 AI 目标时点亮，连续无检测框达到 1 分钟后关闭。GPIO70 为音频供电开关（低电平打开），完整控制函数已写入 `src/main.cpp`，但启动、报警、无目标和退出四个调用点当前均保留为注释；需要启用时取消对应 `set_audio_power(...)` 调用的注释即可，音频播放逻辑保持不变。
 
 WiFi 供电由 GPIO58 控制，低电平供电、高电平断电。WiFi 自启脚本负责打开供电；程序关闭 WiFi 接口时先停止 `wpa_supplicant/udhcpc`，再关闭 `wlan0`。只有空闲超时关闭路径会等待 USB 传输和驱动解绑收敛后将 GPIO58 置 1，管理员手动关闭和进程退出保持模块供电，避免 USB WLAN 在仍被系统管理时断电。
 

@@ -1,5 +1,5 @@
 /**
- * @file onvif_tool.cpp
+ * @file main.cpp
  * @brief 终端程序入口、硬件平台适配、AI 告警与雷视融合叠加。
  * @details 实现接口的边界校验、状态转换与失败清理；函数体注释说明关键处理阶段。
  */
