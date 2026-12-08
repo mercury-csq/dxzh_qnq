@@ -18,6 +18,8 @@
 #include <string>
 #include <thread>
 #include <atomic>
+#include <chrono>
+#include <mutex>
 #include <termios.h>
 #include <unistd.h>
 #include <vector>
@@ -39,6 +41,75 @@ const char *const NANORADAR_CONFIG_PATH = default_config::path(default_config::F
 bool g_fusion_start_attempted = false;          ///< 标记是否尝试过启动融合服务
 bool g_fusion_started = false;                  ///< 标记融合服务是否已启动
 bool g_nanoradar_config_loaded = false;         ///< 标记配置是否已在程序初始化阶段加载
+/// 雷达目标新鲜度窗口：串口断流后 SDK 缓存不再更新，超过该时长即视为旧数据。
+constexpr int RADAR_TARGET_FRESH_MS = 3000;
+std::mutex g_radar_fresh_mutex;                                  ///< 保护最近一次雷达目标快照
+std::vector<RadarTarget> g_last_radar_targets;                   ///< 最近一次采样到的雷达目标
+std::chrono::steady_clock::time_point g_last_radar_change{};     ///< 目标快照最后一次变化的时间
+bool g_radar_stale_logged = false;                               ///< 避免旧数据告警反复刷屏
+
+/**
+ * @brief 判断两次雷达目标快照是否不同。
+ * @return 数量或任一字段变化时返回 true。
+ */
+bool radar_targets_changed(const std::vector<RadarTarget> &lhs,
+                           const std::vector<RadarTarget> &rhs)
+{
+    if (lhs.size() != rhs.size())
+        return true;
+    for (size_t i = 0; i < lhs.size(); ++i)
+    {
+        if (std::fabs(lhs[i].range - rhs[i].range) > 1e-3f ||
+            std::fabs(lhs[i].azimuthAngle - rhs[i].azimuthAngle) > 1e-3f ||
+            std::fabs(lhs[i].elevationAngle - rhs[i].elevationAngle) > 1e-3f ||
+            std::fabs(lhs[i].velocity - rhs[i].velocity) > 1e-3f)
+            return true;
+    }
+    return false;
+}
+
+/**
+ * @brief 读取雷达目标，并过滤长时间未更新的旧数据。
+ * @note SDK 不提供目标时间戳，这里以“快照是否变化”作为数据仍在更新的依据；
+ *       雷达断流后缓存内容保持不变，超过新鲜度窗口即返回空，避免在抓拍图上标注过期测距。
+ * @return 新鲜的目标列表；无目标或数据过期时为空。
+ */
+std::vector<RadarTarget> acquire_fresh_radar_targets()
+{
+    std::vector<RadarTarget> targets = NanoradarSDK::getInstance().getRadarTargets();
+    std::lock_guard<std::mutex> lock(g_radar_fresh_mutex);
+    if (targets.empty())
+    {
+        g_last_radar_targets.clear();
+        g_last_radar_change = std::chrono::steady_clock::time_point{};
+        g_radar_stale_logged = false;
+        return targets;
+    }
+    const auto now = std::chrono::steady_clock::now();
+    if (g_last_radar_change.time_since_epoch().count() == 0 ||
+        radar_targets_changed(targets, g_last_radar_targets))
+    {
+        // 首次采样或数据确有更新，刷新基准时间。
+        g_last_radar_targets = targets;
+        g_last_radar_change = now;
+        g_radar_stale_logged = false;
+        return targets;
+    }
+    const auto age_ms = std::chrono::duration_cast<std::chrono::milliseconds>(
+                            now - g_last_radar_change).count();
+    if (age_ms > RADAR_TARGET_FRESH_MS)
+    {
+        if (!g_radar_stale_logged)
+        {
+            std::fprintf(stderr,
+                         "[NanoradarSDK] radar targets unchanged for %lld ms, treated as stale\n",
+                         static_cast<long long>(age_ms));
+            g_radar_stale_logged = true;
+        }
+        return {};
+    }
+    return targets;
+}
 
 
 /**
@@ -566,7 +637,7 @@ bool nanoradar_fusion_merge(const std::vector<AIInformation> &ai_list,
         // 启动后给雷达接收线程一个短暂填充缓存的窗口，避免首次抓拍误判为空。
         for (int attempt = 0; attempt < 5 && radar_targets.empty(); ++attempt)
         {
-            radar_targets = sdk.getRadarTargets();
+            radar_targets = acquire_fresh_radar_targets();
             if (radar_targets.empty())
                 usleep(10000);
         }

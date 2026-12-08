@@ -1398,18 +1398,14 @@ int main(int argc, char **argv)
     if (!AudioAlarm::instance().start())
         fprintf(stderr, "[audio-alarm] disabled; no valid alarm audio file is available\n");
 
-    // 初始化雷达 SDK 并验证可用性；雷达并非可选功能，而是 AI 融合抓拍的关键输入来源。
+    // 初始化雷达 SDK 并验证可用性；雷达仅用于 AI 抓拍融合，
+    // 不可用时降级为纯 AI 抓拍，不阻断视频/ONVIF/UDP 主流程。
     if (!initialize_nanoradar_sdk())
-    {
-        fprintf(stderr, "[main] failed to load Nanoradar SDK configuration\n");
-        return 1;
-    }
-
-    if (!verify_nanoradar_sdk())
-    {
-        fprintf(stderr, "[main] Nanoradar SDK is unavailable\n");
-        return 1;
-    }
+        fprintf(stderr, "[main] warning: failed to load Nanoradar SDK configuration; "
+                        "radar fusion disabled, continuing without radar\n");
+    else if (!verify_nanoradar_sdk())
+        fprintf(stderr, "[main] warning: Nanoradar SDK is unavailable; "
+                        "radar fusion disabled, continuing without radar\n");
 
     // 在进程初始化阶段就启动雷达接收，以便持续缓存雷达数据；即使当前没有 AI 报警触发，
     // 也可以在后续事件发生时直接进行融合分析，减少“刚触发时报文还没收齐”的时序问题。
