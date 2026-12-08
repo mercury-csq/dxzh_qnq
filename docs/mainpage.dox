@@ -1,0 +1,49 @@
+/**
+ * @mainpage Hi3519DV500 ONVIF 终端源码说明
+ *
+ * @section architecture 模块与数据流
+ * onvif_tool.cpp 负责进程启动、信号退出、硬件适配、检测告警和雷视融合。
+ * VideoPipeline 从 RTSP 拉取压缩包，经 FFmpeg parser、MPP VDEC/VPSS、
+ * YOLO 推理及叠加后交给 VENC，分别输出到本地 RTSP 和主站 RTP。
+ * video_pipeline_internal.h 定义内部共享上下文，其句柄不能复制后重复释放。
+ *
+ * UdpComm 校验控制帧并以有界队列交给分发线程；MessageHandler 管理配置、
+ * 握手、心跳、照片/文件传输和视频/语音会话。FileProcessor 处理完整发布的
+ * 文件，PhotoManager 管理 JPEG/PPM 转换及照片队列。
+ *
+ * AudioAlarm 管理本地 AAC/MP3 告警和共享 ADEC/AO 硬件，AudioBroadcast
+ * 接收 A2H 会话的 G.711 RTP；A3H 仅能停止匹配通道与 SSRC 的广播。
+ * CellularManager、WifiManager、Ads1115Reader、Sx126xRadio 分别封装
+ * 蜂窝网络、WiFi 生命周期、电池采样以及 LoRa SPI/GPIO 操作。
+ *
+ * @section threading 线程与生命周期
+ * - UDP 接收线程仅做帧校验和入队，业务回调在分发线程串行执行。
+ * - 协议定时器、4G 信号和电压采样使用独立线程。具体共享状态由所属模块
+ *   的 mutex 或 atomic 保护；不能由这些接口推断整个对象可被任意并发调用。
+ * - RTP 发送、RTSP 拉包和 NPU 推理通过各自队列与主视频循环解耦；
+ *   过载时按实现丢弃旧数据并等待关键帧，避免积累延迟。
+ * - AudioBroadcast 的 prepare/activate/stop 由 UDP 分发线程串行调用；
+ *   shutdown 在分发停止后调用，先 join 接收线程，再回收 socket 和硬件。
+ * - 退出时先停止业务生产者及网络分发，再释放回调目标、音频与视频硬件。
+ *
+ * @section ownership 内存、设备和协议约定
+ * - AVPacket/AVFrame、VPSS 帧、VB block、MMZ 映射和文件描述符分别使用
+ *   对应库的归还接口；普通 free 不能替代 SDK 释放函数。
+ * - PhotoItem 的 JPEG 指针由 malloc 分配，pop/capture_item 后由调用者 free；
+ *   peek 返回浅拷贝，不转移队列对缓冲区的所有权。
+ * - 帧字段的端序、长度和 SSRC 含义以相应接口注释为准。
+ *   A2H 的 IP 文本编码和 TCP RFC 4571 分包采用 README 中记录的项目约定。
+ * - ONVIF 扩展动作中存在仅返回成功的占位实现，文档会明确标出，不能把
+ *   返回 0 视为摄像机已经执行了尚未实现的动作。
+ *
+ * @section documentation 生成及维护
+ * 在仓库根目录执行 `doxygen Doxyfile`，入口为
+ * `build/doxygen/html/index.html`，诊断位于 `build/doxygen/warnings.log`。
+ * 输入仅包含项目自有源码、现有测试和本说明，第三方库及生成的 SOAP 源码
+ * 不参与提取。源码浏览保留函数体内部注释，便于对照关键分支和清理路径。
+ *
+ * 函数使用 @c \@brief、@c \@param、@c \@return 描述实际契约；
+ * 线程前提、资源所有权、单位和端序放入 @c \@pre 或 @c \@note。
+ * 函数内部说明按处理阶段组织，重点解释边界校验、状态机转换、同步和回滚，
+ * 避免只把赋值或函数名翻译成自然语言。
+ */

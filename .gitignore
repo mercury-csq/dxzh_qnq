@@ -1,0 +1,10 @@
+obj/
+build/
+tmp/
+tests/
+3rdparty/
+nano/
+data/
+*.log
+.agents/
+.codex/

@@ -1,0 +1,1564 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>调试面板</title>
+    <style>
+        * { box-sizing: border-box; margin: 0; padding: 0; }
+        body {
+            font-family: 'Segoe UI', Tahoma, sans-serif;
+            background: #f0f2f5;
+            color: #1a1a2e;
+            padding: 20px;
+        }
+        .container { max-width: 1200px; margin: 0 auto; }
+        h1 { text-align: center; margin-bottom: 20px; color: #0f4b8a; }
+
+        .tab-nav {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 6px;
+            background: #fff;
+            padding: 10px 16px;
+            border-radius: 8px;
+            box-shadow: 0 2px 4px rgba(0,0,0,0.08);
+            margin-bottom: 20px;
+        }
+        .tab-nav button {
+            background: transparent;
+            border: none;
+            padding: 8px 18px;
+            font-size: 1rem;
+            border-radius: 4px;
+            cursor: pointer;
+            transition: 0.2s;
+            color: #1a1a2e;
+            font-weight: 600;
+        }
+        .tab-nav button:hover { background: #e8ecf1; }
+        .tab-nav button.active {
+            background: #0f4b8a;
+            color: #fff;
+        }
+
+        .tab-page {
+            display: none;
+            background: #ffffff;
+            border-radius: 8px;
+            padding: 20px;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+        }
+        .tab-page.active { display: block; }
+        .tab-page h2 {
+            font-size: 1.3rem;
+            color: #0f4b8a;
+            border-bottom: 2px solid #0f4b8a;
+            padding-bottom: 6px;
+            margin-bottom: 16px;
+            font-weight: 700;
+        }
+
+        .grid-2col {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 12px 30px;
+            background: #f6f8fa;
+            padding: 16px;
+            border-radius: 6px;
+            border: 1px solid #e1e4e8;
+        }
+        .grid-item {
+            display: flex;
+            justify-content: space-between;
+            border-bottom: 1px dashed #d0d7de;
+            padding: 4px 0;
+        }
+        .grid-item .label { font-weight: 700; color: #0f4b8a; }
+        .grid-item .value { font-weight: 600; font-family: monospace; }
+        .grid-item.full { grid-column: 1 / -1; }
+
+        .disk-table {
+            width: 100%;
+            border-collapse: collapse;
+            margin-top: 6px;
+            font-size: 0.95rem;
+        }
+        .disk-table th, .disk-table td {
+            border: 1px solid #d0d7de;
+            padding: 4px 8px;
+            text-align: left;
+        }
+        .disk-table th { background: #e1e4e8; font-weight: 700; }
+        .disk-table td { font-weight: 600; }
+
+        .flex-row {
+            display: flex;
+            flex-wrap: wrap;
+            align-items: center;
+            gap: 8px;
+            margin: 12px 0;
+        }
+        .btn {
+            background: #0f4b8a;
+            border: none;
+            color: #fff;
+            padding: 6px 16px;
+            border-radius: 4px;
+            cursor: pointer;
+            font-size: 0.9rem;
+            font-weight: 600;
+            transition: 0.2s;
+        }
+        .btn:hover:not(:disabled) { background: #0d3b6e; }
+        .btn:disabled {
+            background: #a0a0a0;
+            cursor: not-allowed;
+            opacity: 0.7;
+        }
+        .btn.danger { background: #b33c3c; }
+        .btn.danger:hover:not(:disabled) { background: #8f2e2e; }
+        .btn.success { background: #2a7a4a; }
+        .btn.success:hover:not(:disabled) { background: #1f5f38; }
+        .btn.warning { background: #b87c2e; }
+        .btn.warning:hover:not(:disabled) { background: #946424; }
+
+        .process-area {
+            display: none;
+            margin-top: 12px;
+            background: #f6f8fa;
+            padding: 12px;
+            border-radius: 6px;
+            border: 1px solid #d0d7de;
+        }
+        .process-area.active { display: block; }
+        .process-area pre {
+            background: #fff;
+            padding: 10px;
+            border-radius: 4px;
+            font-size: 0.85rem;
+            white-space: pre-wrap;
+            word-wrap: break-word;
+            max-height: 400px;
+            overflow-y: auto;
+            border: 1px solid #e1e4e8;
+            font-weight: 500;
+        }
+
+        .file-list {
+            list-style: none;
+            padding: 0;
+            margin: 0;
+            max-height: 80vh;
+            overflow-y: auto;
+            border: 1px solid #e1e4e8;
+            border-radius: 4px;
+            background: #f6f8fa;
+        }
+        .file-list li {
+            padding: 6px 12px;
+            border-bottom: 1px solid #e1e4e8;
+            cursor: pointer;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            font-weight: 600;
+        }
+        .file-list li:last-child { border-bottom: none; }
+        .file-list li:hover { background: #e8ecf1; }
+        .file-list .dir { color: #0f4b8a; }
+        .file-list .file { color: #1a1a2e; }
+        .file-list .parent { color: #b87c2e; font-style: italic; }
+        .file-list .icon { font-size: 1.1rem; }
+
+        #fileDisplay {
+            max-height: 60vh;
+            overflow-y: auto;
+            background: #f6f8fa;
+            padding: 12px;
+            border-radius: 4px;
+            border: 1px solid #e1e4e8;
+            font-weight: 600;
+        }
+        #fileDisplay img {
+            max-width: 100%;
+            max-height: 70vh;
+            border-radius: 4px;
+            display: block;
+        }
+        #fileEditor {
+            min-height: 250px;
+        }
+
+        #toast {
+            position: fixed;
+            bottom: 20px;
+            right: 20px;
+            background: #0f4b8a;
+            color: #fff;
+            padding: 12px 24px;
+            border-radius: 6px;
+            display: none;
+            z-index: 999;
+            box-shadow: 0 4px 8px rgba(0,0,0,0.2);
+            font-weight: 600;
+        }
+
+        .signal-display {
+            background: #f6f8fa;
+            padding: 8px 16px;
+            border-radius: 4px;
+            border: 1px solid #e1e4e8;
+            font-weight: 600;
+            display: inline-block;
+            margin-right: 10px;
+        }
+
+        .config-section {
+            margin-bottom: 20px;
+            padding: 16px;
+            background: #f6f8fa;
+            border-radius: 6px;
+            border: 1px solid #e1e4e8;
+        }
+        .config-section h3 {
+            font-size: 1.1rem;
+            color: #0f4b8a;
+            margin-bottom: 10px;
+        }
+        .config-fields {
+            width: 100%;
+            background: #fff;
+            border: 1px solid #d0d7de;
+            border-radius: 4px;
+            overflow: hidden;
+        }
+        .config-field {
+            display: grid;
+            grid-template-columns: minmax(190px, 40%) minmax(0, 1fr);
+            align-items: center;
+            min-height: 42px;
+            border-bottom: 1px solid #e1e4e8;
+        }
+        .config-field:last-child { border-bottom: none; }
+        .config-key {
+            align-self: stretch;
+            display: flex;
+            align-items: center;
+            padding: 8px 12px;
+            background: #eef2f6;
+            border-right: 1px solid #d0d7de;
+            color: #24364b;
+            font: 600 0.86rem/1.35 monospace;
+            overflow-wrap: anywhere;
+        }
+        .config-value {
+            width: calc(100% - 16px);
+            min-width: 0;
+            margin: 5px 8px;
+            padding: 7px 9px;
+            background: #fff;
+            border: 1px solid #b7c0ca;
+            border-radius: 4px;
+            color: #1a1a2e;
+            font: 500 0.9rem/1.35 monospace;
+        }
+        .config-value:focus {
+            outline: 2px solid rgba(15, 75, 138, 0.2);
+            border-color: #0f4b8a;
+        }
+        .config-message {
+            padding: 12px;
+            color: #59636e;
+            font-weight: 600;
+        }
+        .config-message.error { color: #a12626; }
+        .config-json-group {
+            margin: 8px;
+            border: 1px solid #d0d7de;
+            border-radius: 4px;
+            background: #f8fafc;
+        }
+        .config-json-group > summary {
+            padding: 8px 12px;
+            cursor: pointer;
+            color: #0f4b8a;
+            font: 700 0.9rem/1.35 monospace;
+            background: #eef2f6;
+        }
+        .config-json-group > summary::marker { color: #0f4b8a; }
+        .config-json-children { padding: 0 0 4px; }
+        .config-json-empty {
+            padding: 8px 12px;
+            color: #6b7280;
+            font: 500 0.85rem/1.35 monospace;
+        }
+        .config-actions {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 8px;
+        }
+        .config-section .btn {
+            margin-top: 8px;
+        }
+
+        .service-control {
+            margin-top: 16px;
+            padding: 16px;
+            background: #f6f8fa;
+            border-radius: 6px;
+            border: 1px solid #e1e4e8;
+        }
+        .service-control .status {
+            font-weight: 700;
+            margin-right: 10px;
+        }
+        .upgrade-progress {
+            width: 100%;
+            height: 18px;
+            margin-top: 10px;
+            accent-color: #0f4b8a;
+        }
+        .upgrade-log {
+            max-height: 220px;
+            overflow-y: auto;
+            margin-top: 8px;
+            padding: 8px;
+            background: #fff;
+            border: 1px solid #d0d7de;
+            border-radius: 4px;
+            white-space: pre-wrap;
+            font: 0.8rem/1.4 monospace;
+        }
+
+        @media (max-width: 600px) {
+            .grid-2col { grid-template-columns: 1fr; }
+            .tab-nav button { flex: 1 1 40%; }
+            .config-field { grid-template-columns: 1fr; }
+            .config-key {
+                border-right: none;
+                border-bottom: 1px solid #d0d7de;
+            }
+        }
+    </style>
+</head>
+<body>
+<div class="container">
+    <h1>🔧调试面板</h1>
+    <div id="toast"></div>
+
+    <nav class="tab-nav" id="tabNav">
+        <button class="active" data-tab="tab-status">📊 状态</button>
+        <button data-tab="tab-net">📶 网络</button>
+        <button data-tab="tab-config">⚙️ 配置</button>
+        <button data-tab="tab-logs">📝 日志</button>
+        <button data-tab="tab-file">📂 文件</button>
+    </nav>
+
+    <!-- 状态页（保持不变） -->
+    <div id="tab-status" class="tab-page active">
+        <h2>📊 系统状态</h2>
+        <div id="statusGrid" class="grid-2col"></div>
+        <div id="diskDetail" style="margin-top:16px; background:#f6f8fa; padding:12px; border-radius:6px; border:1px solid #e1e4e8;">
+            <div style="font-weight:700; color:#0f4b8a; margin-bottom:6px;">📀 磁盘使用详情</div>
+            <table class="disk-table" id="diskTable">
+                <thead><tr><th>文件系统</th><th>大小</th><th>已用</th><th>可用</th><th>使用率</th><th>挂载点</th></tr></thead>
+                <tbody id="diskBody"><tr><td colspan="6">加载中...</td></tr></tbody>
+            </table>
+        </div>
+        <div class="flex-row">
+            <button class="btn" onclick="modules.status.fetch()">🔄 刷新</button>
+            <button class="btn" onclick="modules.status.toggleProcess()">📋 进程详情</button>
+            <span style="font-size:0.9rem;color:#555; font-weight:600;">自动刷新 10s</span>
+        </div>
+        <div id="processArea" class="process-area">
+            <pre id="processContent">加载中...</pre>
+        </div>
+    </div>
+
+    <!-- 网络页（保持不变） -->
+    <div id="tab-net" class="tab-page">
+        <h2>📶 网络与4G</h2>
+        <div id="netGrid" class="grid-2col"></div>
+        <div class="flex-row" style="margin-top:8px; margin-bottom:8px;">
+            <span class="signal-display" id="signalDisplay">📶 信号强度: 获取中...</span>
+            <span style="font-size:0.8rem; color:#888;">(自动更新 15s)</span>
+        </div>
+        <div class="flex-row">
+            <button class="btn success" onclick="modules.net.action('up')">📡 启动4G</button>
+            <button class="btn warning" onclick="modules.net.action('down')">⏹️ 停止4G</button>
+            <button class="btn" onclick="modules.net.action('restart')">🔄 重启4G</button>
+        </div>
+        <div class="flex-row">
+            <input type="text" id="ping-ip" value="8.8.8.8" style="flex:1; background:#fff; border:1px solid #ccc; padding:6px 10px; border-radius:4px; font-weight:600;">
+            <button class="btn" onclick="modules.net.action('ping')">🏓 Ping</button>
+        </div>
+        <div id="netResult" style="margin-top:8px; background:#f6f8fa; padding:8px; border-radius:4px; border:1px solid #e1e4e8; font-family:monospace; white-space:pre-wrap; min-height:40px; font-weight:600;"></div>
+    </div>
+
+    <!-- ========== 配置页（顺序：dxzh_qnq → udp_online.conf → rtsp_auth.conf → device.conf） ========== -->
+    <div id="tab-config" class="tab-page">
+        <h2>⚙️ 配置与 dxzh_qnq 服务</h2>
+
+        <!-- 1. dxzh_qnq 服务控制（最上方） -->
+        <div class="service-control">
+            <h3>🔧 dxzh_qnq 服务</h3>
+            <div class="flex-row">
+                <span class="status" id="onvifStatus">状态: 未知</span>
+                <button class="btn danger" onclick="controlService('reboot')">🔄 重启系统</button>
+                <button class="btn" onclick="controlService('status')">🔍 刷新状态</button>
+            </div>
+        </div>
+
+        <div class="config-section">
+            <h3>⬆️ dxzh_qnq 升级</h3>
+            <div class="flex-row">
+                <input type="file" id="onvifUpgradeFile" style="background:#fff;border:1px solid #ccc;padding:4px;font-weight:600;">
+                <button class="btn warning" id="onvifUpgradeButton" onclick="uploadOnvifUpgrade()">⬆️ 上传并升级</button>
+            </div>
+            <progress id="onvifUpgradeProgress" class="upgrade-progress" value="0" max="100" hidden></progress>
+            <div style="font-size:0.85rem;color:#666;font-weight:600;line-height:1.5;">
+                支持原始 <code>dxzh_qnq</code> 可执行文件或包含单个 <code>dxzh_qnq</code> 的 ZIP，最大 64 MiB。上传后由 supervisor 校验、停止服务、替换、健康检查，失败自动回滚；成功后设备会自动重启。
+            </div>
+            <div id="onvifUpgradeStatus" style="margin-top:8px;color:#555;font-family:monospace;white-space:pre-wrap;"></div>
+            <button class="btn" onclick="refreshOnvifUpgradeStatus()">🔄 刷新升级日志</button>
+            <pre id="onvifUpgradeLog" class="upgrade-log">暂无升级日志</pre>
+        </div>
+
+        <!-- 2. udp_online.conf 编辑区 -->
+        <div class="config-section">
+            <h3>📄 udp_online.conf</h3>
+            <div id="udpOnlineFields" class="config-fields"></div>
+            <div class="config-actions">
+                <button class="btn success" onclick="saveConfig('udp_online.conf')">💾 保存 udp_online.conf</button>
+                <button class="btn" onclick="loadConfig('udp_online.conf')">🔄 重新加载</button>
+            </div>
+        </div>
+
+        <!-- 3. rtsp_auth.conf 编辑区 -->
+        <div class="config-section">
+            <h3>📄 rtsp_auth.conf</h3>
+            <div id="rtspAuthFields" class="config-fields"></div>
+            <div class="config-actions">
+                <button class="btn success" onclick="saveConfig('rtsp_auth.conf')">💾 保存 rtsp_auth.conf</button>
+                <button class="btn" onclick="loadConfig('rtsp_auth.conf')">🔄 重新加载</button>
+            </div>
+        </div>
+
+        <!-- 4. device.conf 编辑区 -->
+        <div class="config-section">
+            <h3>📄 device.conf</h3>
+            <div id="deviceFields" class="config-fields"></div>
+            <div class="config-actions">
+                <button class="btn success" onclick="saveConfig('device.conf')">💾 保存 device.conf</button>
+                <button class="btn" onclick="loadConfig('device.conf')">🔄 重新加载</button>
+            </div>
+        </div>
+
+        <div class="config-section">
+            <h3>🔊 alarm.conf 音频告警</h3>
+            <div id="alarmFields" class="config-fields"></div>
+            <div class="config-actions">
+                <button class="btn success" onclick="saveConfig('alarm.conf')">💾 保存 alarm.conf</button>
+                <button class="btn" onclick="loadConfig('alarm.conf')">🔄 重新加载</button>
+            </div>
+            <div style="font-size:0.85rem;color:#666;font-weight:600;line-height:1.5;">
+                音量范围为 -121 至 6 dB；报警次数按滚动时间窗口限制，目标消失达到解锁时间后允许再次播报。保存后立即应用，音频文件仍通过 alarm_audio.zip 更新。
+            </div>
+        </div>
+
+        <div class="config-section">
+            <h3>📄 SPC865_config.json</h3>
+            <div id="spc865Fields" class="config-fields"></div>
+            <div class="config-actions">
+                <button class="btn success" onclick="saveConfig('SPC865_config.json')">💾 保存 SPC865_config.json</button>
+                <button class="btn" onclick="loadConfig('SPC865_config.json')">🔄 重新加载</button>
+            </div>
+        </div>
+    </div>
+
+    <div id="tab-logs" class="tab-page">
+        <h2>📝 dxzh_qnq 日志</h2>
+        <div class="process-area active" style="display:block;background:#fff;">
+            <div class="flex-row">
+                <label for="onvif-log-lines" style="font-weight:700;color:#0f4b8a;">显示行数</label>
+                <select id="onvif-log-lines" style="background:#fff;border:1px solid #ccc;padding:6px 10px;border-radius:4px;font-weight:600;">
+                    <option value="50">50</option>
+                    <option value="100" selected>100</option>
+                    <option value="300">300</option>
+                    <option value="500">500</option>
+                    <option value="0">全部</option>
+                </select>
+                <button class="btn" onclick="modules.logs.fetch()">🔄 刷新日志</button>
+                <button class="btn danger" onclick="modules.logs.clear()">🗑️ 清空日志</button>
+                <span style="font-size:0.9rem;color:#555;font-weight:600;">自动刷新 5s</span>
+            </div>
+            <pre id="onvifLogContent" style="background:#fff;color:#1a1a2e;min-height:420px;max-height:65vh;overflow:auto;padding:12px;border-radius:4px;border:1px solid #d0d7de;white-space:pre-wrap;word-break:break-word;font:0.8rem/1.45 monospace;">暂无日志</pre>
+        </div>
+    </div>
+
+    <!-- 文件页（保持不变） -->
+    <div id="tab-file" class="tab-page">
+        <h2>📂 文件浏览</h2>
+        <div class="flex-row">
+            <input type="text" id="file-path" value="/data/onvif_photos" style="flex:1; background:#fff; border:1px solid #ccc; padding:6px 10px; border-radius:4px; font-weight:600;">
+            <button class="btn" onclick="modules.file.action('list')">📋 列表</button>
+            <button class="btn" onclick="modules.file.action('view')">👁️ 查看</button>
+            <button class="btn warning" onclick="modules.file.action('edit')">✏️ 编辑</button>
+            <button class="btn" onclick="modules.file.action('download')">⬇️ 下载</button>
+            <button class="btn" onclick="modules.file.goParent()">⬆️ 上级</button>
+        </div>
+        <div id="fileContent">
+            <div id="fileListContainer">
+                <ul class="file-list" id="fileList"></ul>
+            </div>
+            <div id="fileViewContainer" style="display:none;">
+                <div id="fileDisplay"></div>
+                <textarea id="fileEditor" style="display:none; width:100%; background:#fff; border:1px solid #ccc; border-radius:4px; padding:8px; font-family:monospace; font-weight:600;"></textarea>
+                <div id="fileEditButtons" style="display:none; margin-top:8px;">
+                    <button class="btn success" onclick="modules.file.action('save')">💾 保存</button>
+                    <button class="btn" onclick="modules.file.action('cancel')">❌ 取消</button>
+                </div>
+            </div>
+        </div>
+        <div class="flex-row" style="margin-top:10px;">
+            <span style="font-size:0.9rem; font-weight:600;">上传文件：</span>
+            <input type="file" id="uploadFile" style="background:#fff; border:1px solid #ccc; padding:4px; font-weight:600;">
+            <button class="btn success" onclick="modules.file.action('upload')">⬆️ 上传</button>
+        </div>
+    </div>
+</div>
+
+<script>
+    // ============================================================
+    // 公共工具（增强容错）
+    // ============================================================
+    function callCGI(endpoint, data, callback) {
+        const url = `/cgi-bin/${endpoint}`;
+        fetch(url, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
+            body: data ? new URLSearchParams(data).toString() : ''
+        })
+        .then(res => res.text())
+        .then(text => {
+            // 去除 BOM 和空白
+            let cleaned = text.replace(/^\uFEFF/, '').trim();
+            // 尝试提取 JSON 对象（从第一个 { 到最后一个 }）
+            const start = cleaned.indexOf('{');
+            const end = cleaned.lastIndexOf('}');
+            let jsonStr = cleaned;
+            if (start !== -1 && end !== -1 && end > start) {
+                jsonStr = cleaned.substring(start, end + 1);
+            }
+            try {
+                const json = JSON.parse(jsonStr);
+                if (callback) callback(json);
+            } catch(e) {
+                console.error('JSON parse error:', e, 'Raw:', text);
+                const preview = text.substring(0, 200) + (text.length > 200 ? '...' : '');
+                showToast('响应格式错误，原始内容: ' + preview);
+                if (callback) callback({ status: 'error', message: '解析失败', raw: text });
+            }
+        })
+        .catch(err => {
+            console.error('Fetch error:', err);
+            showToast('网络请求失败: ' + err.message);
+            if (callback) callback({ status: 'error', message: '网络请求失败: ' + err.message });
+        });
+    }
+
+    function showToast(msg, duration=3000) {
+        const t = document.getElementById('toast');
+        t.textContent = msg;
+        t.style.display = 'block';
+        setTimeout(() => { t.style.display = 'none'; }, duration);
+    }
+
+    // ============================================================
+    // Tab 切换
+    // ============================================================
+    const tabButtons = document.querySelectorAll('.tab-nav button');
+    tabButtons.forEach(btn => {
+        btn.addEventListener('click', function() {
+            tabButtons.forEach(b => b.classList.remove('active'));
+            this.classList.add('active');
+            const tabId = this.dataset.tab;
+            document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
+            document.getElementById(tabId).classList.add('active');
+        });
+    });
+
+    // ============================================================
+    // 模块定义（状态、网络、文件保持不变）
+    // ============================================================
+    const modules = {};
+
+    // ---------- 状态模块 ----------
+    modules.status = {
+        fetch: function() {
+            callCGI('status.sh', null, (json) => {
+                if (json.status === 'success') {
+                    this.render(json.data);
+                }
+            });
+        },
+        render: function(data) {
+            const grid = document.getElementById('statusGrid');
+            const items = [
+                { label: '主机名', value: data.hostname || '未知' },
+                { label: '内核版本', value: data.kernel || '未知' },
+                { label: '运行时间', value: data.uptime || '未知' },
+                { label: '当前时间', value: data.datetime || '未知' },
+                { label: 'CPU 负载 (1/5/15min)', value: data.loadavg || '未知' },
+                { label: '内存使用', value: data.memory || '未知' },
+                { label: '根分区使用率', value: data.root_usage || '未知' },
+                { label: '进程数', value: data.processes || '未知' }
+            ];
+            grid.innerHTML = items.map(item =>
+                `<div class="grid-item"><span class="label">${item.label}</span><span class="value">${item.value}</span></div>`
+            ).join('');
+
+            const diskBody = document.getElementById('diskBody');
+            if (data.disk && data.disk.length > 0) {
+                let rows = '';
+                data.disk.forEach(d => {
+                    rows += `<tr><td>${d.fs || ''}</td><td>${d.size || ''}</td><td>${d.used || ''}</td><td>${d.avail || ''}</td><td>${d.use || ''}</td><td>${d.mount || ''}</td></tr>`;
+                });
+                diskBody.innerHTML = rows;
+            } else {
+                diskBody.innerHTML = '<tr><td colspan="6">无磁盘信息</td></tr>';
+            }
+        },
+        toggleProcess: function() {
+            const area = document.getElementById('processArea');
+            if (area.classList.contains('active')) {
+                area.classList.remove('active');
+                return;
+            }
+            area.classList.add('active');
+            const content = document.getElementById('processContent');
+            content.textContent = '加载中...';
+            callCGI('process.sh', null, (data) => {
+                if (typeof data === 'string') {
+                    content.textContent = data;
+                } else if (data.status === 'success') {
+                    content.textContent = data.data;
+                } else {
+                    content.textContent = '获取进程列表失败';
+                }
+            });
+        },
+        init: function() {
+            this.fetch();
+            setInterval(() => this.fetch(), 10000);
+        }
+    };
+
+    // ---------- 网络模块 ----------
+    modules.net = {
+        fetchStatus: function() {
+            callCGI('net.sh', { action: 'status' }, (json) => {
+                if (json.status === 'success') {
+                    const filteredData = {};
+                    for (const [iface, info] of Object.entries(json.data)) {
+                        if (iface !== 'Featureid0' && iface !== 'p2p0') {
+                            filteredData[iface] = info;
+                        }
+                    }
+                    this.render(filteredData);
+                }
+            });
+        },
+        fetchSignal: function() {
+            callCGI('net.sh', { action: 'signal' }, (json) => {
+                const display = document.getElementById('signalDisplay');
+                if (json.status === 'success') {
+                    display.textContent = '📶 信号强度: ' + json.data;
+                } else {
+                    display.textContent = '📶 信号强度: ' + (json.message || '获取失败');
+                }
+            });
+        },
+        render: function(data) {
+            const grid = document.getElementById('netGrid');
+            let html = '';
+            for (const [iface, info] of Object.entries(data)) {
+                html += `<div class="grid-item"><span class="label">${iface}</span><span class="value">${info}</span></div>`;
+            }
+            grid.innerHTML = html || '<div class="grid-item full">无网络接口信息</div>';
+        },
+        action: function(action) {
+            const extra = {};
+            if (action === 'ping') {
+                const ip = document.getElementById('ping-ip').value.trim() || '8.8.8.8';
+                extra.ip = ip;
+            }
+            callCGI('net.sh', { action, ...extra }, (json) => {
+                const resultDiv = document.getElementById('netResult');
+                if (json.status === 'success') {
+                    resultDiv.textContent = json.data || '操作成功';
+                } else {
+                    resultDiv.textContent = '错误: ' + (json.message || '操作失败');
+                }
+                if (action !== 'ping') {
+                    setTimeout(() => this.fetchStatus(), 2000);
+                }
+            });
+        },
+        init: function() {
+            this.fetchStatus();
+            this.fetchSignal();
+            setInterval(() => this.fetchStatus(), 15000);
+            setInterval(() => this.fetchSignal(), 15000);
+        }
+    };
+
+    // ---------- dxzh_qnq 日志模块 ----------
+    modules.logs = {
+        text: '',
+        inFlight: false,
+        merge: function(incoming, maxLines) {
+            if (!this.text) return incoming;
+            if (incoming === this.text) return this.text;
+
+            // The CGI returns a tail of the file. Append only the part after
+            // the largest suffix/prefix overlap; replace when the file rotated.
+            const current = this.text;
+            const limit = Math.min(current.length, incoming.length);
+            let overlap = 0;
+            for (let size = limit; size > 0; size--) {
+                if (current.slice(-size) === incoming.slice(0, size)) {
+                    overlap = size;
+                    break;
+                }
+            }
+            let merged = overlap > 0 ? current + incoming.slice(overlap) : incoming;
+            if (maxLines > 0) {
+                const lines = merged.split('\n');
+                if (lines.length > maxLines) merged = lines.slice(-maxLines).join('\n');
+            }
+            return merged;
+        },
+        fetch: function() {
+            const lines = document.getElementById('onvif-log-lines').value;
+            const content = document.getElementById('onvifLogContent');
+            if (this.inFlight) return;
+            this.inFlight = true;
+            callCGI('onvif_log.sh', { action: 'read', lines }, (json) => {
+                this.inFlight = false;
+                if (json.status === 'success') {
+                    const scrollTop = content.scrollTop;
+                    const incoming = json.data || '';
+                    const maxLines = Number(lines) || 0;
+                    const next = this.merge(incoming, maxLines);
+                    if (next !== this.text) {
+                        this.text = next;
+                        content.textContent = next || '暂无日志';
+                        content.scrollTop = Math.min(scrollTop, content.scrollHeight);
+                    }
+                } else {
+                    // Do not replace the existing log during a transient CGI
+                    // error; keep the last valid view and report via toast.
+                    showToast('读取日志失败: ' + (json.message || '未知错误'));
+                }
+            });
+        },
+        clear: function() {
+            if (!window.confirm('确认清空 /opt/sample/svp/log/onvif.log 吗？')) return;
+            callCGI('onvif_log.sh', { action: 'clear' }, (json) => {
+                if (json.status === 'success') {
+                    showToast(json.message || '日志已清空');
+                    this.fetch();
+                } else {
+                    showToast('清空日志失败: ' + (json.message || '未知错误'));
+                }
+            });
+        },
+        init: function() {
+            this.fetch();
+            setInterval(() => this.fetch(), 5000);
+        }
+    };
+
+    // ---------- 文件模块 ----------
+    modules.file = {
+        currentPath: '/data/onvif_photos',
+        isViewMode: false,
+
+        action: function(action) {
+            const pathInput = document.getElementById('file-path');
+            const path = pathInput.value.trim();
+            if (!path) { showToast('请输入路径'); return; }
+            this.currentPath = path;
+
+            if (action === 'download') {
+                const url = `/cgi-bin/file.sh?action=download&path=${encodeURIComponent(path)}`;
+                const link = document.createElement('a');
+                link.href = url;
+                link.download = '';
+                document.body.appendChild(link);
+                link.click();
+                document.body.removeChild(link);
+                showToast('下载已开始，请检查浏览器下载目录');
+                return;
+            }
+
+            const listContainer = document.getElementById('fileListContainer');
+            const viewContainer = document.getElementById('fileViewContainer');
+            const display = document.getElementById('fileDisplay');
+            const editor = document.getElementById('fileEditor');
+            const editBtns = document.getElementById('fileEditButtons');
+
+            if (action === 'list') {
+                viewContainer.style.display = 'none';
+                listContainer.style.display = 'block';
+                this.isViewMode = false;
+                this.loadList(path);
+            } else if (action === 'view' || action === 'edit') {
+                listContainer.style.display = 'none';
+                viewContainer.style.display = 'block';
+                this.isViewMode = true;
+                if (action === 'edit') {
+                    callCGI('file.sh', { action: 'edit', path }, (json) => {
+                        if (json.status === 'success') {
+                            display.style.display = 'none';
+                            editor.style.display = 'block';
+                            editor.value = json.data;
+                            editBtns.style.display = 'block';
+                            editor.dataset.currentPath = path;
+                        } else {
+                            showToast('编辑失败: ' + json.message);
+                            this.showList();
+                        }
+                    });
+                } else {
+                    callCGI('file.sh', { action: 'view', path }, (json) => {
+                        if (json.status === 'success') {
+                            editor.style.display = 'none';
+                            editBtns.style.display = 'none';
+                            display.style.display = 'block';
+                            display.innerHTML = '';
+                            if (json.type === 'image' || json.type === 'ppm') {
+                                let rawBase64 = json.data.replace(/\s/g, '');
+                                const validChars = rawBase64.replace(/[^A-Za-z0-9+/=]/g, '');
+                                if (validChars !== rawBase64) {
+                                    console.warn('Raw Base64 contained invalid characters, cleaned.');
+                                    rawBase64 = validChars;
+                                }
+                                while (rawBase64.length % 4 !== 0) {
+                                    rawBase64 += '=';
+                                }
+                                console.log('Cleaned Base64 length:', rawBase64.length);
+                                console.log('Prefix:', rawBase64.substring(0, 30));
+                                console.log('Suffix:', rawBase64.substring(rawBase64.length - 30));
+
+                                let byteArray = null;
+                                try {
+                                    const binaryString = atob(rawBase64);
+                                    byteArray = new Uint8Array(binaryString.length);
+                                    for (let i = 0; i < binaryString.length; i++) {
+                                        byteArray[i] = binaryString.charCodeAt(i);
+                                    }
+                                    console.log('Decoded byte length:', byteArray.length);
+                                } catch (decodeError) {
+                                    console.error('atob decode error:', decodeError.message);
+                                    display.innerHTML = `<span style="color:red;font-weight:bold;">Base64 解码失败: ${decodeError.message}。请检查文件或后端返回的数据。</span>`;
+                                    return;
+                                }
+
+                                if (json.type === 'ppm') {
+                                    try {
+                                        let offset = 0;
+                                        const nextToken = () => {
+                                            while (offset < byteArray.length && byteArray[offset] <= 32) offset++;
+                                            while (offset < byteArray.length && byteArray[offset] === 35) {
+                                                while (offset < byteArray.length && byteArray[offset] !== 10) offset++;
+                                                while (offset < byteArray.length && byteArray[offset] <= 32) offset++;
+                                            }
+                                            const start = offset;
+                                            while (offset < byteArray.length && byteArray[offset] > 32 && byteArray[offset] !== 35) offset++;
+                                            return new TextDecoder().decode(byteArray.slice(start, offset));
+                                        };
+                                        const magic = nextToken();
+                                        const width = Number(nextToken());
+                                        const height = Number(nextToken());
+                                        const maxValue = Number(nextToken());
+                                        if ((magic !== 'P6' && magic !== 'P3') || !width || !height || !maxValue) {
+                                            throw new Error('不支持的 PPM 头或图片尺寸');
+                                        }
+                                        const canvas = document.createElement('canvas');
+                                        canvas.width = width;
+                                        canvas.height = height;
+                                        const ctx = canvas.getContext('2d');
+                                        const pixels = ctx.createImageData(width, height);
+                                        const readValue = () => Number(nextToken());
+                                        const sample = magic === 'P6' ? (maxValue > 255 ? 2 : 1) : 0;
+                                        const readBinary = () => sample === 2 ? (byteArray[offset++] * 256 + byteArray[offset++]) : byteArray[offset++];
+                                        if (magic === 'P6') {
+                                            if (byteArray[offset] === 13 && byteArray[offset + 1] === 10) offset += 2;
+                                            else if (byteArray[offset] <= 32) offset++;
+                                        }
+                                        for (let i = 0; i < width * height; i++) {
+                                            const r = magic === 'P6' ? readBinary() : readValue();
+                                            const g = magic === 'P6' ? readBinary() : readValue();
+                                            const b = magic === 'P6' ? readBinary() : readValue();
+                                            pixels.data[i * 4] = Math.round(r * 255 / maxValue);
+                                            pixels.data[i * 4 + 1] = Math.round(g * 255 / maxValue);
+                                            pixels.data[i * 4 + 2] = Math.round(b * 255 / maxValue);
+                                            pixels.data[i * 4 + 3] = 255;
+                                        }
+                                        ctx.putImageData(pixels, 0, 0);
+                                        canvas.toBlob((blob) => {
+                                            if (!blob) {
+                                                display.innerHTML = '<span style="color:red;font-weight:bold;">PPM 转换失败。</span>';
+                                                return;
+                                            }
+                                            const img = document.createElement('img');
+                                            const blobUrl = URL.createObjectURL(blob);
+                                            img.alt = 'PPM 图片预览';
+                                            img.style.maxWidth = '100%';
+                                            img.style.maxHeight = '70vh';
+                                            img.style.borderRadius = '4px';
+                                            img.style.display = 'block';
+                                            img.onload = function() { URL.revokeObjectURL(blobUrl); };
+                                            img.onerror = function() {
+                                                URL.revokeObjectURL(blobUrl);
+                                                display.innerHTML = '<span style="color:red;font-weight:bold;">PPM 图片加载失败。</span>';
+                                            };
+                                            img.src = blobUrl;
+                                            display.innerHTML = '';
+                                            display.appendChild(img);
+                                        }, 'image/png');
+                                        return;
+                                    } catch (ppmError) {
+                                        display.innerHTML = `<span style="color:red;font-weight:bold;">PPM 解码失败: ${ppmError.message}</span>`;
+                                        return;
+                                    }
+                                }
+
+                                const img = document.createElement('img');
+                                img.alt = '图片预览';
+                                img.style.maxWidth = '100%';
+                                img.style.maxHeight = '70vh';
+                                img.style.borderRadius = '4px';
+                                img.style.display = 'block';
+
+                                img.onload = function() {
+                                    URL.revokeObjectURL(this.src);
+                                };
+                                img.onerror = function() {
+                                    display.innerHTML = '<span style="color:red;font-weight:bold;">图片加载失败，数据可能损坏。</span>';
+                                };
+                                img.src = URL.createObjectURL(new Blob([byteArray], { type: json.mime }));
+                                display.appendChild(img);
+                            } else {
+                                display.textContent = json.data;
+                            }
+                        } else {
+                            showToast('查看失败: ' + json.message);
+                            this.showList();
+                        }
+                    });
+                }
+            } else if (action === 'save') {
+                const content = editor.value;
+                const p = editor.dataset.currentPath;
+                if (!p) return;
+                callCGI('file.sh', { action: 'save', path: p, content }, (json) => {
+                    if (json.status === 'success') {
+                        showToast(json.message || '保存成功');
+                        this.showList();
+                        this.loadList(this.currentPath);
+                    } else {
+                        showToast('保存失败: ' + json.message);
+                    }
+                });
+            } else if (action === 'cancel') {
+                this.showList();
+            } else if (action === 'upload') {
+                const fileInput = document.getElementById('uploadFile');
+                if (fileInput.files.length === 0) { showToast('请选择文件'); return; }
+                const file = fileInput.files[0];
+                if (file.size > 5 * 1024 * 1024) { showToast('文件过大，请上传小于5MB'); return; }
+                const reader = new FileReader();
+                reader.onload = function(e) {
+                    const dataUrl = e.target.result;
+                    const base64Data = dataUrl.split(',')[1];
+                    callCGI('file.sh', {
+                        action: 'upload',
+                        path: document.getElementById('file-path').value.trim(),
+                        filename: file.name,
+                        content: base64Data,
+                        is_base64: '1'
+                    }, (json) => {
+                        if (json.status === 'success') {
+                            showToast(json.message || '上传成功');
+                            modules.file.loadList(modules.file.currentPath);
+                        } else {
+                            showToast('上传失败: ' + json.message);
+                        }
+                    });
+                };
+                reader.readAsDataURL(file);
+            }
+        },
+
+        loadList: function(path) {
+            const listElem = document.getElementById('fileList');
+            listElem.innerHTML = '<li>加载中...</li>';
+            callCGI('file.sh', { action: 'list', path }, (json) => {
+                if (json.status === 'success') {
+                    this.renderList(json.data, path);
+                } else {
+                    listElem.innerHTML = `<li>错误: ${json.message || '加载失败'}</li>`;
+                }
+            });
+        },
+
+        renderList: function(entries, currentPath) {
+            const listElem = document.getElementById('fileList');
+            if (!entries || entries.length === 0) {
+                listElem.innerHTML = '<li>（空目录）</li>';
+                return;
+            }
+            let html = '';
+            if (currentPath !== '/') {
+                html += `<li class="parent" onclick="modules.file.goParent()"><span class="icon">📂</span> .. (上级目录)</li>`;
+            }
+            const sorted = entries.sort((a, b) => {
+                if (a.type === 'dir' && b.type !== 'dir') return -1;
+                if (a.type !== 'dir' && b.type === 'dir') return 1;
+                return a.name.localeCompare(b.name);
+            });
+            sorted.forEach(item => {
+                const isDir = item.type === 'dir';
+                const icon = isDir ? '📁' : '📄';
+                const cls = isDir ? 'dir' : 'file';
+                const clickHandler = isDir ?
+                    `onclick="modules.file.changeDir('${item.name}')"` :
+                    `onclick="modules.file.selectFile('${item.name}')"`;
+                html += `<li class="${cls}" ${clickHandler}><span class="icon">${icon}</span> ${item.name}</li>`;
+            });
+            listElem.innerHTML = html;
+        },
+
+        changeDir: function(dirName) {
+            const newPath = this.currentPath === '/' ? '/' + dirName : this.currentPath + '/' + dirName;
+            const normalized = newPath.replace(/\/+/g, '/');
+            document.getElementById('file-path').value = normalized;
+            this.currentPath = normalized;
+            this.loadList(normalized);
+            if (this.isViewMode) {
+                this.showList();
+            }
+        },
+
+        selectFile: function(fileName) {
+            const newPath = this.currentPath === '/' ? '/' + fileName : this.currentPath + '/' + fileName;
+            document.getElementById('file-path').value = newPath;
+            showToast(`已选择文件: ${fileName}`);
+        },
+
+        goParent: function() {
+            if (this.currentPath === '/') return;
+            const parent = this.currentPath.substring(0, this.currentPath.lastIndexOf('/'));
+            const newPath = parent || '/';
+            document.getElementById('file-path').value = newPath;
+            this.currentPath = newPath;
+            this.loadList(newPath);
+            if (this.isViewMode) {
+                this.showList();
+            }
+        },
+
+        showList: function() {
+            document.getElementById('fileListContainer').style.display = 'block';
+            document.getElementById('fileViewContainer').style.display = 'none';
+            this.isViewMode = false;
+            this.loadList(this.currentPath);
+        },
+
+        init: function() {
+            document.getElementById('file-path').value = '/data/onvif_photos';
+            this.currentPath = '/data/onvif_photos';
+            this.loadList('/data/onvif_photos');
+            document.getElementById('fileListContainer').style.display = 'block';
+            document.getElementById('fileViewContainer').style.display = 'none';
+        }
+    };
+
+    // ---------- 配置模块 ----------
+    const config = {
+        files: {
+            'device.conf': { containerId: 'deviceFields', format: 'conf' },
+            'rtsp_auth.conf': { containerId: 'rtspAuthFields', format: 'conf' },
+            'udp_online.conf': { containerId: 'udpOnlineFields', format: 'conf' },
+            'alarm.conf': { containerId: 'alarmFields', format: 'conf' },
+            'SPC865_config.json': { containerId: 'spc865Fields', format: 'json' }
+        },
+        documents: {},
+
+        showMessage: function(container, message, isError) {
+            container.replaceChildren();
+            const element = document.createElement('div');
+            element.className = 'config-message' + (isError ? ' error' : '');
+            element.textContent = message;
+            container.appendChild(element);
+        },
+
+        appendField: function(container, label, value, type, onInput, readOnly, constraints) {
+            const row = document.createElement('div');
+            row.className = 'config-field';
+
+            const key = document.createElement('div');
+            key.className = 'config-key';
+            key.textContent = label;
+            key.title = label;
+
+            let input;
+            if (type === 'boolean') {
+                input = document.createElement('select');
+                ['true', 'false'].forEach(item => {
+                    const option = document.createElement('option');
+                    option.value = item;
+                    option.textContent = item;
+                    input.appendChild(option);
+                });
+                input.value = String(value);
+            } else {
+                input = document.createElement('input');
+                input.type = type === 'number' ? 'number' : 'text';
+                if (type === 'number') input.step = 'any';
+                if (constraints && constraints.min !== undefined) input.min = constraints.min;
+                if (constraints && constraints.max !== undefined) input.max = constraints.max;
+                if (constraints && constraints.step !== undefined) input.step = constraints.step;
+                input.value = String(value);
+                input.autocomplete = 'off';
+                input.spellcheck = false;
+            }
+            input.className = 'config-value';
+            input.disabled = Boolean(readOnly);
+            if (!readOnly) input.addEventListener('input', () => onInput(input.value));
+
+            row.appendChild(key);
+            row.appendChild(input);
+            container.appendChild(row);
+        },
+
+        parseConf: function(content) {
+            const normalized = content.replace(/\r\n?/g, '\n');
+            const trailingNewline = normalized.endsWith('\n');
+            const sourceLines = normalized.split('\n');
+            if (trailingNewline) sourceLines.pop();
+
+            const lines = sourceLines.map(raw => {
+                let match = raw.match(/^(\s*)([A-Za-z_][A-Za-z0-9_.-]*)(\s*=\s*)(.*)$/);
+                if (!match) {
+                    match = raw.match(/^(\s*)([A-Za-z_][A-Za-z0-9_.-]*)([ \t]+)(.*)$/);
+                }
+                if (!match || /^\s*[#;]/.test(raw)) return { kind: 'raw', raw: raw };
+                return {
+                    kind: 'field',
+                    prefix: match[1],
+                    key: match[2],
+                    separator: match[3],
+                    value: match[4]
+                };
+            });
+            return { format: 'conf', lines: lines, trailingNewline: trailingNewline };
+        },
+
+        jsonPathLabel: function(path) {
+            return path.map((part, index) =>
+                typeof part === 'number' ? `[${part}]` : `${index ? '.' : ''}${part}`
+            ).join('');
+        },
+
+        jsonPathKey: function(path) {
+            return JSON.stringify(path);
+        },
+
+        collectJsonFields: function(value, path, fields, parent, property) {
+            if (value !== null && typeof value === 'object') {
+                const keys = Array.isArray(value) ? value.map((_, index) => index) : Object.keys(value);
+                if (keys.length === 0) {
+                    fields.push({
+                        label: this.jsonPathLabel(path),
+                        pathKey: this.jsonPathKey(path),
+                        value: Array.isArray(value) ? '[]' : '{}',
+                        type: 'text',
+                        readOnly: true
+                    });
+                    return;
+                }
+                keys.forEach(key => {
+                    this.collectJsonFields(value[key], path.concat(key), fields, value, key);
+                });
+                return;
+            }
+
+            const type = value === null ? 'null' : typeof value;
+            fields.push({
+                label: this.jsonPathLabel(path),
+                pathKey: this.jsonPathKey(path),
+                value: value === null ? 'null' : value,
+                type: type,
+                readOnly: type === 'null',
+                parent: parent,
+                property: property,
+                inputValue: value === null ? 'null' : String(value)
+            });
+        },
+
+        alarmRules: {
+            audio_enabled: { type: 'boolean' },
+            volume_db: { type: 'number', min: -121, max: 6, step: 1 },
+            alarm_window_minutes: { type: 'number', min: 1, max: 1440, step: 1 },
+            alarm_max_count: { type: 'number', min: 1, max: 1000, step: 1 },
+            target_clear_seconds: { type: 'number', min: 1, max: 86400, step: 1 }
+        },
+
+        renderConf: function(container, documentModel, filename) {
+            container.replaceChildren();
+            const keyTotals = {};
+            const keyCounts = {};
+            documentModel.lines.forEach(line => {
+                if (line.kind === 'field') keyTotals[line.key] = (keyTotals[line.key] || 0) + 1;
+            });
+            documentModel.lines.forEach(line => {
+                if (line.kind !== 'field') return;
+                keyCounts[line.key] = (keyCounts[line.key] || 0) + 1;
+                const suffix = keyTotals[line.key] > 1 ? ` [${keyCounts[line.key]}]` : '';
+                const constraints = filename === 'alarm.conf' ? this.alarmRules[line.key] : null;
+                this.appendField(container, line.key + suffix, line.value,
+                    constraints ? constraints.type : 'string', value => {
+                    line.value = value;
+                }, false, constraints);
+            });
+            if (!container.children.length) this.showMessage(container, '未找到可编辑字段', true);
+        },
+
+        renderJsonNode: function(container, value, path, documentModel) {
+            if (value !== null && typeof value === 'object') {
+                const keys = Array.isArray(value) ? value.map((_, index) => index) : Object.keys(value);
+                if (path.length === 0) {
+                    if (!keys.length) {
+                        const empty = document.createElement('div');
+                        empty.className = 'config-json-empty';
+                        empty.textContent = Array.isArray(value) ? '[]' : '{}';
+                        container.appendChild(empty);
+                    } else {
+                        keys.forEach(key => this.renderJsonNode(container, value[key], [key], documentModel));
+                    }
+                    return;
+                }
+
+                const group = document.createElement('details');
+                group.className = 'config-json-group';
+                group.open = true;
+
+                const summary = document.createElement('summary');
+                const name = path[path.length - 1];
+                summary.textContent = typeof name === 'number' ? `[${name}]` : String(name);
+                group.appendChild(summary);
+
+                const children = document.createElement('div');
+                children.className = 'config-json-children';
+                if (!keys.length) {
+                    const empty = document.createElement('div');
+                    empty.className = 'config-json-empty';
+                    empty.textContent = Array.isArray(value) ? '[]' : '{}';
+                    children.appendChild(empty);
+                } else {
+                    keys.forEach(key => this.renderJsonNode(children, value[key], path.concat(key), documentModel));
+                }
+                group.appendChild(children);
+                container.appendChild(group);
+                return;
+            }
+
+            const field = documentModel.fields.find(item => item.pathKey === this.jsonPathKey(path));
+            if (!field) return;
+            const name = path[path.length - 1];
+            this.appendField(container, typeof name === 'number' ? `[${name}]` : String(name), field.value, field.type, value => {
+                field.inputValue = value;
+            }, field.readOnly);
+        },
+
+        renderJson: function(container, documentModel) {
+            container.replaceChildren();
+            this.renderJsonNode(container, documentModel.data, [], documentModel);
+            if (!container.children.length) this.showMessage(container, 'JSON 中没有可编辑字段', true);
+        },
+
+        parseAndRender: function(filename, content) {
+            const definition = this.files[filename];
+            const container = document.getElementById(definition.containerId);
+            try {
+                let documentModel;
+                if (definition.format === 'json') {
+                    const data = JSON.parse(content);
+                    const fields = [];
+                    this.collectJsonFields(data, [], fields, null, null);
+                    documentModel = { format: 'json', data: data, fields: fields };
+                    this.renderJson(container, documentModel);
+                } else {
+                    documentModel = this.parseConf(content);
+                    this.renderConf(container, documentModel, filename);
+                }
+                this.documents[filename] = documentModel;
+            } catch (error) {
+                delete this.documents[filename];
+                this.showMessage(container, '配置格式错误: ' + error.message, true);
+            }
+        },
+
+        serialize: function(filename) {
+            const documentModel = this.documents[filename];
+            if (!documentModel) throw new Error('配置尚未成功加载');
+
+            if (documentModel.format === 'conf') {
+                if (filename === 'alarm.conf') {
+                    const values = {};
+                    documentModel.lines.forEach(line => {
+                        if (line.kind === 'field' && this.alarmRules[line.key]) values[line.key] = line.value.trim();
+                    });
+                    Object.keys(this.alarmRules).forEach(key => {
+                        if (values[key] === undefined) throw new Error('缺少 ' + key);
+                        const rule = this.alarmRules[key];
+                        if (rule.type === 'boolean' && values[key] !== 'true' && values[key] !== 'false') {
+                            throw new Error(key + ' 必须为 true 或 false');
+                        }
+                        if (rule.type === 'number') {
+                            const value = Number(values[key]);
+                            if (!Number.isInteger(value) || value < rule.min || value > rule.max) {
+                                throw new Error(key + ' 必须是 ' + rule.min + ' 到 ' + rule.max + ' 的整数');
+                            }
+                        }
+                    });
+                }
+                const content = documentModel.lines.map(line => line.kind === 'field'
+                    ? line.prefix + line.key + line.separator + line.value
+                    : line.raw
+                ).join('\n');
+                return content + (documentModel.trailingNewline ? '\n' : '');
+            }
+
+            documentModel.fields.forEach(field => {
+                if (field.readOnly) return;
+                if (field.type === 'number') {
+                    const trimmed = field.inputValue.trim();
+                    const number = Number(trimmed);
+                    if (!trimmed || !Number.isFinite(number)) {
+                        throw new Error(field.label + ' 必须是有效数字');
+                    }
+                    field.parent[field.property] = number;
+                } else if (field.type === 'boolean') {
+                    field.parent[field.property] = field.inputValue === 'true';
+                } else {
+                    field.parent[field.property] = field.inputValue;
+                }
+            });
+            return JSON.stringify(documentModel.data, null, 4) + '\n';
+        },
+
+        load: function(filename) {
+            const definition = this.files[filename];
+            if (!definition) return;
+            const container = document.getElementById(definition.containerId);
+            this.showMessage(container, '加载中...', false);
+            callCGI('config.sh', { action: 'read', file: filename }, (json) => {
+                if (json.status === 'success') {
+                    this.parseAndRender(filename, json.data);
+                } else {
+                    delete this.documents[filename];
+                    this.showMessage(container, '加载失败: ' + (json.message || ''), true);
+                }
+            });
+        },
+
+        save: function(filename) {
+            if (!this.files[filename]) return;
+            let content;
+            try {
+                content = this.serialize(filename);
+            } catch (error) {
+                showToast('保存失败: ' + error.message);
+                return;
+            }
+            callCGI('config.sh', { action: 'write', file: filename, content: content }, (json) => {
+                if (json.status === 'success') {
+                    showToast(filename + ' 保存成功');
+                } else {
+                    showToast('保存失败: ' + json.message);
+                }
+            });
+        }
+    };
+
+    // ---------- dxzh_qnq 服务控制 ----------
+    const onvif = {
+        status: function() {
+            callCGI('service.sh', { action: 'status', service: 'dxzh_qnq' }, (json) => {
+                if (json.status === 'success') {
+                    document.getElementById('onvifStatus').textContent = '状态: ' + json.message;
+                } else {
+                    document.getElementById('onvifStatus').textContent = '状态: ' + (json.message || '获取失败');
+                }
+            });
+        },
+        control: function(action) {
+            callCGI('service.sh', { action: action, service: 'dxzh_qnq' }, (json) => {
+                if (json.status === 'success') {
+                    showToast(json.message);
+                    if (action !== 'reboot') {
+                        this.status(); // 刷新状态
+                    }
+                } else {
+                    showToast('操作失败: ' + (json.message || '未知错误'));
+                    this.status();
+                }
+            });
+        }
+    };
+
+    function uploadOnvifUpgrade() {
+        const input = document.getElementById('onvifUpgradeFile');
+        const button = document.getElementById('onvifUpgradeButton');
+        const status = document.getElementById('onvifUpgradeStatus');
+        const progress = document.getElementById('onvifUpgradeProgress');
+        const log = document.getElementById('onvifUpgradeLog');
+        if (!input.files || input.files.length === 0) {
+            showToast('请选择 dxzh_qnq 或 ZIP 文件');
+            return;
+        }
+        const file = input.files[0];
+        const maxUpgradeSize = 64 * 1024 * 1024;
+        if (file.size > maxUpgradeSize) {
+            showToast('文件过大，请上传小于 64 MiB 的文件');
+            return;
+        }
+        if (file.name !== 'dxzh_qnq' && file.name !== 'dxzh_qnq.zip') {
+            showToast('文件名必须是 dxzh_qnq 或 dxzh_qnq.zip');
+            return;
+        }
+        if (!window.confirm('确认上传并升级 dxzh_qnq？升级成功后设备将自动重启。')) return;
+
+        button.disabled = true;
+        progress.hidden = false;
+        progress.value = 0;
+        log.textContent = '准备上传...';
+        status.textContent = '正在上传...';
+        const params = new URLSearchParams({ action: 'upgrade', service: 'dxzh_qnq', filename: file.name });
+        const xhr = new XMLHttpRequest();
+        xhr.open('POST', '/cgi-bin/service.sh?' + params.toString(), true);
+        xhr.setRequestHeader('Content-Type', 'application/octet-stream');
+        xhr.timeout = 600000;
+        xhr.upload.onprogress = function(e) {
+            if (!e.lengthComputable) return;
+            progress.value = Math.round(e.loaded / e.total * 100);
+            status.textContent = '正在上传... ' + progress.value + '%';
+        };
+        xhr.upload.onload = function() {
+            progress.value = 100;
+            status.textContent = '上传完成，设备正在校验并排队升级...';
+        };
+        xhr.onerror = function() {
+            button.disabled = false;
+            status.textContent = '上传网络错误';
+            log.textContent += '\n上传网络错误';
+        };
+        xhr.ontimeout = function() {
+            button.disabled = false;
+            status.textContent = '上传或设备处理超时';
+            log.textContent += '\n请求超过 10 分钟未完成';
+        };
+        xhr.onload = function() {
+            button.disabled = false;
+            let json;
+            try { json = JSON.parse(xhr.responseText.trim()); } catch (e) { json = { status: 'error', message: '响应格式错误' }; }
+            if (json.status === 'success') {
+                progress.value = 100;
+                status.textContent = json.message || '升级已排队';
+                showToast('升级已排队，设备将执行校验并自动重启', 6000);
+                input.value = '';
+                pollOnvifUpgradeStatus();
+            } else {
+                status.textContent = '升级失败: ' + (json.message || '未知错误');
+                showToast('升级失败: ' + (json.message || '未知错误'));
+            }
+        };
+        xhr.send(file);
+    }
+
+    function pollOnvifUpgradeStatus() {
+        const status = document.getElementById('onvifUpgradeStatus');
+        const log = document.getElementById('onvifUpgradeLog');
+        let attempts = 0;
+        const poll = () => {
+            callCGI('service.sh', { action: 'upgrade_status', service: 'dxzh_qnq' }, (json) => {
+                if (json.status === 'success' && json.data) {
+                    const data = json.data;
+                    log.textContent = data.log || '暂无升级日志';
+                    if (data.failed || data.failure_reason) {
+                        status.textContent = '升级失败: ' + (data.failure_reason || data.failed);
+                    } else if (data.pending || ['restarting', 'starting', 'stopping'].includes(data.service_status)) {
+                        status.textContent = '升级处理中，服务状态: ' + data.service_status;
+                    } else {
+                        status.textContent = '升级流程已结束，服务状态: ' + data.service_status;
+                    }
+                }
+                if (attempts++ < 90) setTimeout(poll, 2000);
+            });
+        };
+        poll();
+    }
+
+    function refreshOnvifUpgradeStatus() {
+        callCGI('service.sh', { action: 'upgrade_status', service: 'dxzh_qnq' }, (json) => {
+            const log = document.getElementById('onvifUpgradeLog');
+            const status = document.getElementById('onvifUpgradeStatus');
+            if (json.status !== 'success' || !json.data) {
+                status.textContent = '日志读取失败: ' + (json.message || '未知错误');
+                return;
+            }
+            log.textContent = json.data.log || '暂无升级日志';
+            if (json.data.failed || json.data.failure_reason) {
+                status.textContent = '升级失败: ' + (json.data.failure_reason || json.data.failed);
+            } else if (json.data.pending) {
+                status.textContent = '升级处理中，服务状态: ' + json.data.service_status;
+            } else {
+                status.textContent = '当前服务状态: ' + json.data.service_status;
+            }
+        });
+    }
+
+    // ---------- 暴露全局函数 ----------
+    window.loadConfig = config.load.bind(config);
+    window.saveConfig = config.save.bind(config);
+    window.controlService = onvif.control.bind(onvif);
+    window.uploadOnvifUpgrade = uploadOnvifUpgrade;
+    window.refreshOnvifUpgradeStatus = refreshOnvifUpgradeStatus;
+    window.modules = modules;
+
+    // ============================================================
+    // 初始化
+    // ============================================================
+    window.onload = function() {
+        // 加载配置文件（udp_online.conf 优先显示）
+        config.load('udp_online.conf');
+        config.load('rtsp_auth.conf');
+        config.load('device.conf');
+        config.load('alarm.conf');
+        config.load('SPC865_config.json');
+        onvif.status();
+        refreshOnvifUpgradeStatus();
+        modules.logs.init();
+        modules.file.init();
+        modules.status.init();
+        modules.net.init();
+    };
+</script>
+</body>
+</html>

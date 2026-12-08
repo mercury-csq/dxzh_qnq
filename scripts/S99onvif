@@ -1,0 +1,189 @@
+#!/bin/sh
+
+VERSION=2026-08-12-busybox-v5
+SUPERVISOR=/opt/sample/svp/onvif_supervisor.sh
+LOG_DIR=/opt/sample/svp/log
+SUPERVISOR_PID_FILE=/var/run/onvif_supervisor.pid
+SUPERVISOR_READY_FILE=/var/run/onvif_supervisor.ready
+SUPERVISOR_LOCK_DIR=/var/run/onvif_supervisor.lock
+CONTROL_DIR=/tmp/onvif_control
+STATE_FILE=/var/run/dxzh_qnq.state
+WATCHDOG_LOG=$LOG_DIR/onvif_watchdog.log
+APP=/opt/sample/svp/dxzh_qnq
+
+supervisor_ready()
+{
+    pid=`cat "$SUPERVISOR_PID_FILE" 2>/dev/null`
+    case "$pid" in
+        ''|*[!0-9]*) return 1 ;;
+    esac
+    kill -0 "$pid" 2>/dev/null
+    if [ "$?" -ne 0 ]; then
+        return 1
+    fi
+    ready=`cat "$SUPERVISOR_READY_FILE" 2>/dev/null`
+    if [ "$ready" != "$pid" ]; then
+        return 1
+    fi
+    SUPERVISOR_PID=$pid
+    return 0
+}
+
+app_pids()
+{
+    for proc in /proc/[0-9]*
+    do
+        [ -d "$proc" ] || continue
+        exe=`readlink "$proc/exe" 2>/dev/null`
+        case "$exe" in
+            "$APP"|"$APP "*) basename "$proc" ;;
+        esac
+    done
+}
+
+start_supervisor()
+{
+    mkdir -p "$LOG_DIR"
+    supervisor_ready
+    if [ "$?" -eq 0 ]; then
+        return 0
+    fi
+    if [ ! -x "$SUPERVISOR" ]; then
+        echo "S99onvif: missing $SUPERVISOR" >&2
+        return 1
+    fi
+    uid=`id -u 2>/dev/null`
+    if [ "$uid" != 0 ]; then
+        echo "S99onvif: supervisor must first be started as root" >&2
+        return 1
+    fi
+    rm -f "$SUPERVISOR_PID_FILE" "$SUPERVISOR_READY_FILE"
+    rmdir "$SUPERVISOR_LOCK_DIR" 2>/dev/null
+    /bin/sh "$SUPERVISOR" >> "$WATCHDOG_LOG" 2>&1 &
+    SUPERVISOR_PID=$!
+    echo "$SUPERVISOR_PID" > "$SUPERVISOR_PID_FILE"
+    count=0
+    while [ "$count" -lt 10 ]
+    do
+        supervisor_ready
+        if [ "$?" -eq 0 ]; then
+            return 0
+        fi
+        kill -0 "$SUPERVISOR_PID" 2>/dev/null
+        if [ "$?" -ne 0 ]; then
+            break
+        fi
+        sleep 1
+        count=`expr "$count" + 1`
+    done
+    echo "S99onvif: supervisor start failed" >&2
+    tail -n 5 "$WATCHDOG_LOG" >&2
+    return 1
+}
+
+publish_request()
+{
+    action=$1
+    need_result=$2
+    start_supervisor
+    if [ "$?" -ne 0 ]; then
+        return 1
+    fi
+    if [ ! -d "$CONTROL_DIR" ]; then
+        echo "S99onvif: missing $CONTROL_DIR" >&2
+        return 1
+    fi
+    token="$$.`date +%s`"
+    tmp="$CONTROL_DIR/.request.$token.tmp"
+    cmd="$CONTROL_DIR/request.$token.cmd"
+    result="$CONTROL_DIR/request.$token.result"
+    rm -f "$tmp" "$cmd" "$result"
+    if [ "$need_result" = yes ]; then
+        umask 077
+        : > "$result"
+        if [ "$?" -ne 0 ]; then
+            echo "S99onvif: cannot create $result" >&2
+            return 1
+        fi
+    fi
+    printf '%s\n' "$action" > "$tmp"
+    if [ "$?" -ne 0 ]; then
+        rm -f "$result"
+        return 1
+    fi
+    mv "$tmp" "$cmd"
+    if [ "$?" -ne 0 ]; then
+        rm -f "$tmp" "$result"
+        return 1
+    fi
+    RESULT_FILE=$result
+    return 0
+}
+
+wait_result()
+{
+    timeout=$1
+    count=0
+    while [ "$count" -lt "$timeout" ]
+    do
+        if [ -s "$RESULT_FILE" ]; then
+            line=`sed -n '1p' "$RESULT_FILE"`
+            rm -f "$RESULT_FILE"
+            case "$line" in
+                success\|*) return 0 ;;
+                *) echo "S99onvif: $line" >&2; return 1 ;;
+            esac
+        fi
+        sleep 1
+        count=`expr "$count" + 1`
+    done
+    echo "S99onvif: control request timed out" >&2
+    return 1
+}
+
+show_status()
+{
+    pids=`app_pids`
+    pid=`printf '%s\n' "$pids" | sed -n '1p'`
+    state=`cat "$STATE_FILE" 2>/dev/null`
+    case "$state" in
+        starting|stopping|restarting|error)
+            echo "$state|$pid"
+            return 0
+            ;;
+    esac
+    if [ -n "$pid" ]; then
+        echo "running|$pid"
+    else
+        echo "stopped|"
+    fi
+    return 0
+}
+
+ACTION=${1:-start}
+
+case "$ACTION" in
+    version)
+        echo "$VERSION"
+        ;;
+    start)
+        publish_request start yes || exit 1
+        wait_result 40
+        ;;
+    stop)
+        publish_request stop yes || exit 1
+        wait_result 50
+        ;;
+    restart)
+        publish_request restart no
+        ;;
+    status)
+        show_status
+        ;;
+    *)
+        echo "Usage: $0 {version|start|stop|restart|status}" >&2
+        exit 1
+        ;;
+esac
+
+exit $?
