@@ -1,7 +1,7 @@
 #!/bin/sh
 
 VERSION=2026-08-12-busybox-v5
-SUPERVISOR=/opt/sample/svp/onvif_supervisor.sh
+SUPERVISOR=/opt/sample/svp/dxzh_qnq_supervisor.sh
 LOG_DIR=/opt/sample/svp/log
 SUPERVISOR_PID_FILE=/var/run/onvif_supervisor.pid
 SUPERVISOR_READY_FILE=/var/run/onvif_supervisor.ready
@@ -49,12 +49,12 @@ start_supervisor()
         return 0
     fi
     if [ ! -x "$SUPERVISOR" ]; then
-        echo "S99onvif: missing $SUPERVISOR" >&2
+        echo "S99dxzh_qnq: missing $SUPERVISOR" >&2
         return 1
     fi
     uid=`id -u 2>/dev/null`
     if [ "$uid" != 0 ]; then
-        echo "S99onvif: supervisor must first be started as root" >&2
+        echo "S99dxzh_qnq: supervisor must first be started as root" >&2
         return 1
     fi
     rm -f "$SUPERVISOR_PID_FILE" "$SUPERVISOR_READY_FILE"
@@ -76,7 +76,7 @@ start_supervisor()
         sleep 1
         count=`expr "$count" + 1`
     done
-    echo "S99onvif: supervisor start failed" >&2
+    echo "S99dxzh_qnq: supervisor start failed" >&2
     tail -n 5 "$WATCHDOG_LOG" >&2
     return 1
 }
@@ -90,7 +90,7 @@ publish_request()
         return 1
     fi
     if [ ! -d "$CONTROL_DIR" ]; then
-        echo "S99onvif: missing $CONTROL_DIR" >&2
+        echo "S99dxzh_qnq: missing $CONTROL_DIR" >&2
         return 1
     fi
     token="$$.`date +%s`"
@@ -102,7 +102,7 @@ publish_request()
         umask 077
         : > "$result"
         if [ "$?" -ne 0 ]; then
-            echo "S99onvif: cannot create $result" >&2
+            echo "S99dxzh_qnq: cannot create $result" >&2
             return 1
         fi
     fi
@@ -131,13 +131,13 @@ wait_result()
             rm -f "$RESULT_FILE"
             case "$line" in
                 success\|*) return 0 ;;
-                *) echo "S99onvif: $line" >&2; return 1 ;;
+                *) echo "S99dxzh_qnq: $line" >&2; return 1 ;;
             esac
         fi
         sleep 1
         count=`expr "$count" + 1`
     done
-    echo "S99onvif: control request timed out" >&2
+    echo "S99dxzh_qnq: control request timed out" >&2
     return 1
 }
 

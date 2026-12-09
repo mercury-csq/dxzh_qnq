@@ -58,7 +58,7 @@ cd /opt/sample/svp
 4. `udp_online.conf`：主站地址、端口、通信网卡和设备编号；不存在时程序会按默认值创建。
 5. `/opt/sample/svp/SPC865_config.json`：现场标定后的雷达配置；不存在时 Nanoradar 适配层会生成默认模板，但不能替代现场标定。
 
-程序退出使用 `SIGINT` 或 `SIGTERM`。不要从标准输入等待退出，也不要同时手动启动第二个 `dxzh_qnq` 实例；使用 supervisor 时应通过 [scripts/S99onvif](scripts/S99onvif) 或 Web CGI 控制生命周期。
+程序退出使用 `SIGINT` 或 `SIGTERM`。不要从标准输入等待退出，也不要同时手动启动第二个 `dxzh_qnq` 实例；使用 supervisor 时应通过 [scripts/S99dxzh_qnq](scripts/S99dxzh_qnq) 或 Web CGI 控制生命周期。
 
 ## 主要功能
 
@@ -677,14 +677,14 @@ D4H 应答发生在后台下载开始前，拒绝的报文不会应答；应答�
 
 ### 原子升级与守护进程
 
-部署 [scripts/onvif_supervisor.sh](scripts/onvif_supervisor.sh) 到 `/opt/sample/svp/onvif_supervisor.sh`，部署 [scripts/S99onvif](scripts/S99onvif) 到 `/etc/init.d/S99onvif`，并用 [scripts/service.sh](scripts/service.sh) 完整替换 `/www/html/cgi-bin/service.sh`，三者均设为 `0755`。设备需要提供 `unzip`、`od`、`dd`、`awk`、`sync`、`readlink` 与 `reboot`；ZIP 条目检查优先使用 `unzip -Z1`，BusyBox 不支持该选项时自动回退到 `unzip -l`。
+部署 [scripts/dxzh_qnq_supervisor.sh](scripts/dxzh_qnq_supervisor.sh) 到 `/opt/sample/svp/dxzh_qnq_supervisor.sh`，部署 [scripts/S99dxzh_qnq](scripts/S99dxzh_qnq) 到 `/etc/init.d/S99dxzh_qnq`，并用 [scripts/service.sh](scripts/service.sh) 完整替换 `/www/html/cgi-bin/service.sh`，三者均设为 `0755`。设备需要提供 `unzip`、`od`、`dd`、`awk`、`sync`、`readlink` 与 `reboot`；ZIP 条目检查优先使用 `unzip -Z1`，BusyBox 不支持该选项时自动回退到 `unzip -l`。
 
 升级包格式严格为：
 
 - `dxzh_qnq.zip` 根目录只需包含文件 `dxzh_qnq`；supervisor 校验非空 AArch64 ELF 后，在 `/opt/sample/svp` 同目录生成临时文件。
 - `yolov8.zip` 根目录只需包含文件 `yolov8.om`；supervisor 校验非空后，在 `/opt/sample/svp/data/model` 同目录生成临时文件。
 
-supervisor 使用 PID 文件和 `/proc/<pid>/exe` 精确管理程序，不使用可能匹配到守护脚本自身的 `pgrep -f`。supervisor 始终常驻，`S99onvif` 通过 `/tmp/onvif_control` 命令文件向它提交启动、停止和重启请求，避免 CGI 用户没有权限直接向 root 进程发信号。停止时先向所有同路径实例发送 `SIGTERM`，最多等待 30 秒完成 RTSP、VDEC、VPSS、VENC 和 SYS/VB 清理；仅超时后才使用 `SIGKILL`，随后额外等待 3 秒再启动。Web CGI 只控制 `S99onvif`，不再直接杀死或 `nohup` 启动 `dxzh_qnq`，因此不会与 supervisor 的自动拉起产生双实例竞争。
+supervisor 使用 PID 文件和 `/proc/<pid>/exe` 精确管理程序，不使用可能匹配到守护脚本自身的 `pgrep -f`。supervisor 始终常驻，`S99dxzh_qnq` 通过 `/tmp/onvif_control` 命令文件向它提交启动、停止和重启请求，避免 CGI 用户没有权限直接向 root 进程发信号。停止时先向所有同路径实例发送 `SIGTERM`，最多等待 30 秒完成 RTSP、VDEC、VPSS、VENC 和 SYS/VB 清理；仅超时后才使用 `SIGKILL`，随后额外等待 3 秒再启动。Web CGI 只控制 `S99dxzh_qnq`，不再直接杀死或 `nohup` 启动 `dxzh_qnq`，因此不会与 supervisor 的自动拉起产生双实例竞争。
 
 控制结果以实际进程为准：停止必须确认 `/proc` 中已不存在 `dxzh_qnq`，重启必须确认旧 PID 消失且出现不同的新 PID。进程文件被原子替换后，`/proc/<pid>/exe` 会显示 `dxzh_qnq (deleted)`，脚本仍会将该旧映像识别为必须停止的真实进程。信号发送失败、旧进程无法结束或新进程未启动都会返回错误，Web 不再仅根据 PID 文件消失就报告成功。日志统一保存在 `/opt/sample/svp/log`，程序运行日志最多保留 1000 行，supervisor、Web 控制及升级失败日志最多保留 50 行。
 
@@ -695,17 +695,17 @@ Web 重启采用异步请求：CGI 成功发布请求后立即返回，不同步
 部署命令示例：
 
 ```bash
-cp scripts/onvif_supervisor.sh /opt/sample/svp/onvif_supervisor.sh
-cp scripts/S99onvif /etc/init.d/S99onvif
+cp scripts/dxzh_qnq_supervisor.sh /opt/sample/svp/dxzh_qnq_supervisor.sh
+cp scripts/S99dxzh_qnq /etc/init.d/S99dxzh_qnq
 cp scripts/service.sh /www/html/cgi-bin/service.sh
-chmod 0755 /opt/sample/svp/onvif_supervisor.sh /etc/init.d/S99onvif /www/html/cgi-bin/service.sh
+chmod 0755 /opt/sample/svp/dxzh_qnq_supervisor.sh /etc/init.d/S99dxzh_qnq /www/html/cgi-bin/service.sh
 sync
 reboot
 ```
 
-新版 `S99onvif` 使用 ready 文件区分旧 supervisor 与当前 supervisor。首次控制时如果发现旧版 supervisor，会先等待旧 supervisor 退出，再启动新 supervisor 并接管或停止现有 `dxzh_qnq`。部署后仍建议重启设备一次，以清理更早期未保存 PID 的后台 watchdog 循环。
+新版 `S99dxzh_qnq` 使用 ready 文件区分旧 supervisor 与当前 supervisor。首次控制时如果发现旧版 supervisor，会先等待旧 supervisor 退出，再启动新 supervisor 并接管或停止现有 `dxzh_qnq`。部署后仍建议重启设备一次，以清理更早期未保存 PID 的后台 watchdog 循环。
 
-目标板启动脚本固定通过 `/bin/sh /opt/sample/svp/onvif_supervisor.sh` 启动 supervisor，不依赖脚本直接执行时的解释器行为。supervisor 不再安装命令控制用的 `HUP/USR1/USR2` trap，所有控制均通过命令目录完成；这避免了部分 BusyBox `ash` 在安装信号 trap 前退出而无法生成 ready 文件。启动失败时 `S99onvif` 会直接输出 PID、ready 文件值和 `/opt/sample/svp/log/onvif_watchdog.log` 最后五行。程序异常退出后会按 30、60 秒间隔重试；连续三次异常退出后停止自动重启，稳定运行 60 秒后重置失败计数。
+目标板启动脚本固定通过 `/bin/sh /opt/sample/svp/dxzh_qnq_supervisor.sh` 启动 supervisor，不依赖脚本直接执行时的解释器行为。supervisor 不再安装命令控制用的 `HUP/USR1/USR2` trap，所有控制均通过命令目录完成；这避免了部分 BusyBox `ash` 在安装信号 trap 前退出而无法生成 ready 文件。启动失败时 `S99dxzh_qnq` 会直接输出 PID、ready 文件值和 `/opt/sample/svp/log/onvif_watchdog.log` 最后五行。程序异常退出后会按 30、60 秒间隔重试；连续三次异常退出后停止自动重启，稳定运行 60 秒后重置失败计数。
 
 `process.sh` 只读进程列表，不参与生命周期管理，可以保留。首次部署时 supervisor 需要由 root 启动（建议随系统启动）；之后 `service.sh` 只需对 `/tmp/onvif_control` 具有创建文件权限，不需要直接向 `dxzh_qnq` 或 supervisor 发信号。
 

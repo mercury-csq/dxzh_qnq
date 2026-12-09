@@ -745,7 +745,7 @@
             const content = document.getElementById('onvifLogContent');
             if (this.inFlight) return;
             this.inFlight = true;
-            callCGI('onvif_log.sh', { action: 'read', lines }, (json) => {
+            callCGI('dxzh_qnq_log.sh', { action: 'read', lines }, (json) => {
                 this.inFlight = false;
                 if (json.status === 'success') {
                     const scrollTop = content.scrollTop;
@@ -766,7 +766,7 @@
         },
         clear: function() {
             if (!window.confirm('确认清空 /opt/sample/svp/log/onvif.log 吗？')) return;
-            callCGI('onvif_log.sh', { action: 'clear' }, (json) => {
+            callCGI('dxzh_qnq_log.sh', { action: 'clear' }, (json) => {
                 if (json.status === 'success') {
                     showToast(json.message || '日志已清空');
                     this.fetch();

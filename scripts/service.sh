@@ -17,7 +17,7 @@ trim_web_log()
 trap trim_web_log EXIT
 export PATH=/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin
 
-SERVICE_CTL=/etc/init.d/S99onvif
+SERVICE_CTL=/etc/init.d/S99dxzh_qnq
 APP_DIR=/opt/sample/svp
 RECEIVED_DIR=$APP_DIR/received_files
 UPDATE_DIR=$APP_DIR/.update
