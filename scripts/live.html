@@ -168,11 +168,11 @@
             url: FLV_URL
         }, {
             enableWorker: false,
+            enableStashBuffer: false,      // 关闭预缓冲，直接消费最新数据
             lazyLoad: false,
-            stashInitialSize: 128,
             liveBufferLatencyChasing: true,
-            liveBufferLatencyMaxLatency: 1.5,
-            liveBufferLatencyMinRemain: 0.3
+            liveBufferLatencyMaxLatency: 0.8,
+            liveBufferLatencyMinRemain: 0.1
         });
         flv.attachMediaElement(video);
         flv.load();
@@ -209,6 +209,14 @@
         setState(true, '直播中');
         if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
     });
+    // 每秒显示一次“播放器内已缓冲的时长”，用于区分播放器缓冲与服务端/摄像机延迟。
+    setInterval(function () {
+        if (!video.buffered.length) return;
+        try {
+            var ahead = video.buffered.end(video.buffered.length - 1) - video.currentTime;
+            modeEl.textContent = (flv ? 'FLV' : 'HLS') + ' · 缓冲 ' + ahead.toFixed(2) + 's';
+        } catch (e) {}
+    }, 1000);
     video.addEventListener('stalled', function () { setState(false, '缓冲中…'); });
     retry.addEventListener('click', init);
 
