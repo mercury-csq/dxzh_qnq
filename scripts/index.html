@@ -41,6 +41,16 @@
             background: #0f4b8a;
             color: #fff;
         }
+        .tab-nav a.tab-link {
+            padding: 8px 18px;
+            font-size: 1rem;
+            border-radius: 4px;
+            font-weight: 600;
+            color: #0f4b8a;
+            text-decoration: none;
+            border: 1px solid #0f4b8a;
+        }
+        .tab-nav a.tab-link:hover { background: #0f4b8a; color: #fff; }
 
         .tab-page {
             display: none;
@@ -353,6 +363,7 @@
         <button data-tab="tab-config">⚙️ 配置</button>
         <button data-tab="tab-logs">📝 日志</button>
         <button data-tab="tab-file">📂 文件</button>
+        <a class="tab-link" href="/live.html" target="_blank" rel="noopener">▶ 实时预览</a>
     </nav>
 
     <!-- 状态页（保持不变） -->

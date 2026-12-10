@@ -371,6 +371,68 @@ target_clear_seconds 60
 3. 若 TCP 场景仍频繁超时，可优先切换到 UDP 兜底，或者在设备端对短暂网络抖动采用更强的丢包容忍策略；
 4. 保留 RTP 相关日志，持续观察 `connect timeout` 与 `dropped` 的频率变化，作为判断优化成效的依据。
 
+## 网页实时预览（HLS）
+
+板端把 VENC 输出的同一路 H.264/H.265 AU 额外转封装为 HLS（**不转码**），分片写入 `/tmp/hls`，由 lighttpd 以静态文件托管，浏览器用 `hls.js` 播放。本地 RTSP（`:554`）与主站 RTP 不受影响。
+
+### 程序侧
+
+- 视频管线启动时自动开启，停止时自动关闭并清理分片；
+- 分片规则：每片 1 秒，保留 5 片（约 5 秒窗口），m3u8 不带 `ENDLIST`；
+- 必须等到第一个关键帧（含 SPS/PPS/VPS）才开始写，首屏通常 2–5 秒；
+- 目录不可写、参数集缺失时只打印 `[hls] ...` 警告，不影响主流程；
+- 停止后 `/tmp/hls` 中的 m3u8 与 `seg_*.ts` 会被删除。
+
+日志确认：
+
+```
+[hls] output enabled: /tmp/hls
+[hls] muxer started: /tmp/hls/index.m3u8 (codec=H.264)
+[hls] write frame failed: ...     # 出现时检查 FFmpeg 版本与编码格式
+```
+
+### lighttpd
+
+把 [scripts/lighttpd_hls.conf](scripts/lighttpd_hls.conf) 的内容合并到 `/etc/lighttpd.conf`（或在末尾 `include "lighttpd_hls.conf"`），核心是：
+
+```conf
+mimetype.assign = (
+    ".m3u8" => "application/vnd.apple.mpegurl",
+    ".ts"   => "video/mp2t"
+)
+
+$HTTP["url"] =~ "^/hls/" {
+    alias.url = ( "/hls/" => "/tmp/hls/" )
+}
+```
+
+修改后先校验再重启：
+
+```bash
+lighttpd -t -f /etc/lighttpd.conf
+/etc/init.d/S50lighttpd restart   # 脚本名以板端实际为准
+```
+
+### 前端
+
+```bash
+cp scripts/live.html      /www/html/live.html
+# hls.js 不随仓库分发，需单独放置（见下）
+cp <下载的 hls.min.js>    /www/html/hls.min.js
+chmod 0644 /www/html/live.html /www/html/hls.min.js
+```
+
+`hls.js` 使用 **1.5.x** 的 `hls.min.js`（约 500KB），从官方发布页自行下载后放到 `/www/html/`。Safari/iOS 使用原生 HLS，不需要该文件；Chrome/Edge 缺少时会显示提示。
+
+访问：`http://<板子IP>/live.html`，面板页 `/index.html` 顶部也有“实时预览”入口。
+
+### 注意事项
+
+- 端到端延迟约 2–5 秒，取决于 `hls_time` 与播放器缓冲；对讲/控制类场景建议仍用 RTSP/RTP；
+- HLS 与主站共用同一路编码，网页卡顿不会影响主站推流，但降低网页延迟需要改分片策略，需同时评估主站；
+- 长时间运行分片只保留 5 个，`/tmp` 占用稳定在约 1.5MB；
+- 若编码为 H.265，Chrome 可能无法播放（受 HEVC 支持限制），建议网页预览使用 H.264。
+
 ## 构建环境
 
 ### 依赖

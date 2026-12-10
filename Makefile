@@ -26,7 +26,8 @@ GSOAP_CUSTOM_DIR := $(GSOAP_DIR)/share/gsoap/custom
 CPP_SRCS := main.cpp video_pipeline.cpp video_pipeline_internal.cpp video_pipeline_rtp.cpp video_pipeline_yolo.cpp message_handler.cpp file_processor.cpp ads1115_reader.cpp gpio_control.cpp network_utils.cpp \
             wifi_manager.cpp cellular_manager.cpp onvif_manager.cpp \
             photo_manager.cpp udp_comm.cpp nanoradar_sdk_probe.cpp soapC.cpp dom.cpp \
-            soapClient.cpp stdsoap2.cpp audio_alarm.cpp audio_broadcast.cpp default_config.cpp
+            soapClient.cpp stdsoap2.cpp audio_alarm.cpp audio_broadcast.cpp default_config.cpp \
+            hls_writer.cpp
 LOCAL_C_SRCS := wsseapi.c smdevp.c mecevp.c wsaapi.c struct_timeval.c
 ACL_OBJS := sample_common_svp_npu.onvif.o sample_common_svp_npu_model.onvif.o
 
@@ -57,7 +58,7 @@ CFLAGS   += $(COMMON_DEFS) $(COMMON_INCS) -MMD -MP
 
 # 像素转换、叠加绘制及 NAL 解析逐帧执行；保留调试信息，
 # 仅为项目自有媒体代码启用编译优化。
-MEDIA_OBJS := $(addprefix $(OBJ_DIR)/,main.o video_pipeline.o video_pipeline_internal.o video_pipeline_rtp.o video_pipeline_yolo.o photo_manager.o audio_alarm.o audio_broadcast.o)
+MEDIA_OBJS := $(addprefix $(OBJ_DIR)/,main.o video_pipeline.o video_pipeline_internal.o video_pipeline_rtp.o video_pipeline_yolo.o photo_manager.o audio_alarm.o audio_broadcast.o hls_writer.o)
 $(MEDIA_OBJS): CXXFLAGS += -O2 -g
 $(MEDIA_OBJS): Makefile
 

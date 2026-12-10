@@ -21,6 +21,9 @@ flowchart LR
     VENC -->|venc_get_stream 组 AU| OUT{码流分发}
     OUT --> LRTSP[本地 RTSP 会话]
     OUT --> RTP[RTP UDP/TCP worker]
+    OUT --> HLS[HLS 转封装<br/>/tmp/hls 分片]
+    HLS --> LT[lighttpd 静态托管]
+    LT --> WEBH[网页 hls.js 预览]
     LRTSP --> WEB[网页预览客户端]
     RTP --> MASTER[主站解码]
 ```
@@ -212,6 +215,7 @@ JPEG 编码使用 FFmpeg **MJPEG** 编码器：`sws_scale` 转 YUV420P → `avco
 5. 同一 AU 分别送：
    - `video_pipeline_platform_push_local_rtsp`（网页预览）；
    - `video_pipeline_platform_push_rtp`（主站 RTP）；
+   - `hls_writer_write_access_unit`（HLS 分片，写入 `/tmp/hls`，由 lighttpd 托管）；
 6. `ss_mpi_venc_release_stream` 归还 pack。
 
 ### 4.8 RTP 发送

@@ -8,6 +8,7 @@
 
 #include "message_handler.h"
 #include "photo_manager.h"
+#include "hls_writer.h"
 
 #include <cstring>
 #include <cstdio>
@@ -286,6 +287,10 @@ int VideoPipeline::run(const char *rtsp_url)
             dec_ctx->width, dec_ctx->height, avcodec_get_name(codecpar->codec_id),
             av_q2d(fmt_ctx->streams[video_stream_index]->avg_frame_rate), yolov8_get_rc_fps());
 
+    // HLS 输出与视频管线同生命周期：分片写入 /tmp/hls（由 hls_writer 内部 mkdir），
+    // 由 lighttpd 以静态文件方式托管给网页预览。
+    (void)hls_writer_start("/tmp/hls");
+
     // AVFrame 作为 MPP/推理/编码之间的当前帧容器；实际像素由 VPSS mmap 后临时借用。
     dec_frame = av_frame_alloc();
     if (!dec_frame)
@@ -434,6 +439,7 @@ end:
         packet_queue_started = 0;
     }
     yolov8_infer_worker_stop(&infer_worker);
+    hls_writer_stop();
     video_pipeline_cleanup_hardware();
 
     if (parser_ctx)

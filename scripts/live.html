@@ -1,0 +1,172 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>实时预览</title>
+<style>
+    * { box-sizing: border-box; margin: 0; padding: 0; }
+    body {
+        font-family: 'Segoe UI', Tahoma, sans-serif;
+        background: #f0f2f5;
+        color: #1a1a2e;
+        padding: 20px;
+    }
+    .container { max-width: 1200px; margin: 0 auto; }
+    .header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        margin-bottom: 16px;
+    }
+    h1 { font-size: 1.4rem; color: #0f4b8a; }
+    a.back {
+        color: #0f4b8a;
+        text-decoration: none;
+        font-weight: 600;
+        border: 1px solid #0f4b8a;
+        padding: 6px 14px;
+        border-radius: 4px;
+    }
+    a.back:hover { background: #0f4b8a; color: #fff; }
+    .player {
+        background: #000;
+        border-radius: 8px;
+        overflow: hidden;
+        box-shadow: 0 2px 8px rgba(0, 0, 0, 0.15);
+    }
+    video { display: block; width: 100%; max-height: 70vh; background: #000; }
+    .bar {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        margin-top: 12px;
+        font-size: 0.9rem;
+        color: #445;
+    }
+    .dot {
+        width: 10px; height: 10px; border-radius: 50%;
+        background: #bbb; display: inline-block;
+    }
+    .dot.live { background: #18a058; box-shadow: 0 0 6px #18a058; }
+    .hint {
+        margin-top: 16px;
+        padding: 14px 16px;
+        background: #fff7e6;
+        border: 1px solid #ffd591;
+        border-radius: 6px;
+        line-height: 1.7;
+        font-size: 0.9rem;
+        display: none;
+    }
+    .hint code { background: #fff1d6; padding: 1px 5px; border-radius: 3px; }
+</style>
+</head>
+<body>
+<div class="container">
+    <div class="header">
+        <h1>实时预览</h1>
+        <a class="back" href="/index.html">返回面板</a>
+    </div>
+
+    <div class="player">
+        <video id="video" controls autoplay muted playsinline></video>
+    </div>
+
+    <div class="bar">
+        <span><span id="stateDot" class="dot"></span> <span id="stateText">等待码流…</span></span>
+        <span id="statsText"></span>
+        <button id="retryBtn" style="padding:4px 12px;cursor:pointer;">重连</button>
+    </div>
+
+    <div id="hint" class="hint">
+        当前播放器缺少 <code>hls.min.js</code>（Chrome/Edge 需要）。<br>
+        请把 <b>hls.js 1.5.20</b> 的 <code>hls.min.js</code> 放到板子的 <code>/www/html/hls.min.js</code>，然后刷新本页。<br>
+        Safari / iOS 会使用原生 HLS，无需该文件。
+    </div>
+</div>
+
+<script src="/hls.min.js"></script>
+<script>
+(function () {
+    var video   = document.getElementById('video');
+    var dot     = document.getElementById('stateDot');
+    var text    = document.getElementById('stateText');
+    var stats   = document.getElementById('statsText');
+    var hint    = document.getElementById('hint');
+    var retry   = document.getElementById('retryBtn');
+    var src     = '/hls/index.m3u8';
+    var hls     = null;
+
+    function setState(live, message) {
+        dot.className = live ? 'dot live' : 'dot';
+        text.textContent = message;
+    }
+
+    function playNative() {
+        video.src = src;
+        video.addEventListener('playing', function () { setState(true, '直播中（原生 HLS）'); });
+        video.play().catch(function () {});
+    }
+
+    function playWithHls() {
+        hls = new Hls({
+            liveSyncDurationCount: 2,
+            maxBufferLength: 6,
+            manifestLoadingRetryDelay: 1000,
+            manifestLoadingMaxRetry: 6,
+            levelLoadingMaxRetry: 4
+        });
+        hls.loadSource(src);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED, function () {
+            video.play().catch(function () {});
+        });
+        hls.on(Hls.Events.FRAG_BUFFERED, function () {
+            setState(true, '直播中');
+            stats.textContent = '缓冲 ' + video.buffered.length + ' 段';
+        });
+        hls.on(Hls.Events.ERROR, function (_e, data) {
+            if (!data || !data.fatal) return;
+            setState(false, '播放错误：' + data.type + '/' + data.details + '，正在重试');
+            if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                setTimeout(function () { hls.startLoad(); }, 1500);
+            } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                hls.recoverMediaError();
+            } else {
+                destroy();
+                setTimeout(init, 2000);
+            }
+        });
+    }
+
+    function destroy() {
+        if (hls) { hls.destroy(); hls = null; }
+    }
+
+    function init() {
+        destroy();
+        setState(false, '等待码流…');
+        stats.textContent = '';
+        if (window.Hls && Hls.isSupported()) {
+            playWithHls();
+        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            playNative();
+        } else {
+            hint.style.display = 'block';
+            setState(false, '缺少 hls.js，无法播放');
+        }
+    }
+
+    retry.addEventListener('click', function () { destroy(); init(); });
+    video.addEventListener('stalled', function () { setState(false, '缓冲中…'); });
+
+    // 首次加载时程序可能还没产生首个分片，失败后自动重试。
+    init();
+    setTimeout(function () {
+        if (!video.currentTime) { destroy(); init(); }
+    }, 6000);
+})();
+</script>
+</body>
+</html>
