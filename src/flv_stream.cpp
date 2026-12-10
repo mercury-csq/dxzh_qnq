@@ -144,6 +144,43 @@ bool find_start_code(const uint8_t *data, size_t len, size_t from, size_t *pos, 
     return false;
 }
 
+/**
+ * @brief Annex-B（00 00 01 / 00 00 00 01）转 AVCC（4 字节大端长度前缀）。
+ * @note FLV 的 AVC NALU 包要求长度前缀格式，直接塞起始码会被 demuxer 判为
+ *       “NaluSize > DataSize”，表现为花屏或无法播放。
+ */
+bool annexb_to_avcc(const uint8_t *data, size_t len, std::vector<uint8_t> &out)
+{
+    std::vector<std::pair<size_t, size_t>> starts; // (起始码位置, NAL 起始位置)
+    size_t from = 0;
+    size_t pos = 0;
+    size_t sc = 0;
+    while (find_start_code(data, len, from, &pos, &sc))
+    {
+        starts.emplace_back(pos, pos + sc);
+        from = pos + sc;
+    }
+    if (starts.empty())
+        return false;
+
+    out.clear();
+    out.reserve(len);
+    for (size_t i = 0; i < starts.size(); ++i)
+    {
+        const size_t nal_start = starts[i].second;
+        const size_t nal_end = (i + 1 < starts.size()) ? starts[i + 1].first : len;
+        if (nal_start >= nal_end)
+            continue;
+        const uint32_t n = static_cast<uint32_t>(nal_end - nal_start);
+        out.push_back(static_cast<uint8_t>(n >> 24));
+        out.push_back(static_cast<uint8_t>(n >> 16));
+        out.push_back(static_cast<uint8_t>(n >> 8));
+        out.push_back(static_cast<uint8_t>(n));
+        out.insert(out.end(), data + nal_start, data + nal_end);
+    }
+    return !out.empty();
+}
+
 /** @brief 从关键帧 AU 中提取 SPS/PPS 并生成 FLV AVC sequence header。 */
 bool build_avc_sequence_tag(const uint8_t *data, size_t len)
 {
@@ -506,14 +543,18 @@ void flv_stream_write_access_unit(const uint8_t *data, size_t len,
         rel = 0;
     const uint32_t ts_ms = static_cast<uint32_t>(rel / 90);
 
+    std::vector<uint8_t> avcc;
+    if (!annexb_to_avcc(data, len, avcc))
+        return;
+
     std::vector<uint8_t> payload;
-    payload.reserve(len + 5);
+    payload.reserve(avcc.size() + 5);
     payload.push_back(is_idr ? 0x17 : 0x27);
     payload.push_back(0x01); // AVC NALU
     payload.push_back(0);
     payload.push_back(0);
     payload.push_back(0);
-    payload.insert(payload.end(), data, data + len);
+    payload.insert(payload.end(), avcc.begin(), avcc.end());
 
     const std::vector<uint8_t> tag = build_flv_tag(9, payload.data(), payload.size(), ts_ms);
     publish_tag_locked(tag, ts_ms, is_idr != 0);
