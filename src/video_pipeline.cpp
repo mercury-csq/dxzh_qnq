@@ -9,6 +9,7 @@
 #include "message_handler.h"
 #include "photo_manager.h"
 #include "hls_writer.h"
+#include "flv_stream.h"
 
 #include <cstring>
 #include <cstdio>
@@ -290,6 +291,8 @@ int VideoPipeline::run(const char *rtsp_url)
     // HLS 输出与视频管线同生命周期：分片写入 /tmp/hls（由 hls_writer 内部 mkdir），
     // 由 lighttpd 以静态文件方式托管给网页预览。
     (void)hls_writer_start("/tmp/hls");
+    // 低延迟通道：独立端口提供 HTTP-FLV，前端用 mpegts.js 直接播放。
+    (void)flv_stream_start(8080);
 
     // AVFrame 作为 MPP/推理/编码之间的当前帧容器；实际像素由 VPSS mmap 后临时借用。
     dec_frame = av_frame_alloc();
@@ -440,6 +443,7 @@ end:
     }
     yolov8_infer_worker_stop(&infer_worker);
     hls_writer_stop();
+    flv_stream_stop();
     video_pipeline_cleanup_hardware();
 
     if (parser_ctx)

@@ -22,8 +22,10 @@ flowchart LR
     OUT --> LRTSP[本地 RTSP 会话]
     OUT --> RTP[RTP UDP/TCP worker]
     OUT --> HLS[HLS 转封装<br/>/tmp/hls 分片]
+    OUT --> FLV[HTTP-FLV<br/>内置 8080 服务]
     HLS --> LT[lighttpd 静态托管]
     LT --> WEBH[网页 hls.js 预览]
+    FLV --> WEBF[网页 mpegts.js 低延迟预览]
     LRTSP --> WEB[网页预览客户端]
     RTP --> MASTER[主站解码]
 ```
@@ -216,6 +218,7 @@ JPEG 编码使用 FFmpeg **MJPEG** 编码器：`sws_scale` 转 YUV420P → `avco
    - `video_pipeline_platform_push_local_rtsp`（网页预览）；
    - `video_pipeline_platform_push_rtp`（主站 RTP）；
    - `hls_writer_write_access_unit`（HLS 分片，写入 `/tmp/hls`，由 lighttpd 托管）；
+   - `flv_stream_write_access_unit`（HTTP-FLV 标签，内置 8080 端口低延迟推流）；
 6. `ss_mpi_venc_release_stream` 归还 pack。
 
 ### 4.8 RTP 发送

@@ -8,6 +8,7 @@
 
 #include "securec.h"
 #include "hls_writer.h"
+#include "flv_stream.h"
 
 #include <cerrno>
 #include <algorithm>
@@ -1823,6 +1824,11 @@ static int venc_drain_stream_once(td_bool *drained)
                                                      timestamp90k);
                     // 同一 AU 再喂一路 HLS 转封装，供 lighttpd 托管给网页预览。
                     hls_writer_write_access_unit(au_buf.data(), au_buf.size(),
+                                                 static_cast<int64_t>(timestamp90k),
+                                                 au_has_idr,
+                                                 g_yolov8_ctx.venc_payload == OT_PT_H265);
+                    // 低延迟通道：同一 AU 打成 FLV 标签，由内置 HTTP 服务推送。
+                    flv_stream_write_access_unit(au_buf.data(), au_buf.size(),
                                                  static_cast<int64_t>(timestamp90k),
                                                  au_has_idr,
                                                  g_yolov8_ctx.venc_payload == OT_PT_H265);
