@@ -3,6 +3,7 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<meta http-equiv="Cache-Control" content="no-store">
 <title>实时预览</title>
 <style>
     * { box-sizing: border-box; margin: 0; padding: 0; }
@@ -83,7 +84,7 @@
     <div id="hint" class="hint">
         低延迟播放需要 <code>mpegts.js</code>（FLV），或 <code>hls.js</code>（HLS 回退）。<br>
         请把对应文件放到板子 <code>/www/html/</code> 下：<code>mpegts.min.js</code> / <code>hls.min.js</code>。<br>
-        Safari / iOS 可直接使用原生 HLS。
+        FLV 地址：<code id="flvUrl"></code>（需板子 8080 端口可达）。Safari / iOS 可直接使用原生 HLS。
     </div>
 </div>
 
@@ -100,6 +101,8 @@
 
     var FLV_URL = 'http://' + location.hostname + ':8080/live.flv';
     var HLS_URL = '/hls/index.m3u8';
+    // 把 FLV 地址显示在提示区，便于排查 8080 可达性
+    document.getElementById('flvUrl').textContent = FLV_URL;
 
     var flv = null;
     var hls = null;
@@ -177,9 +180,10 @@
         flv.attachMediaElement(video);
         flv.load();
         flv.play().catch(function () {});
-        flv.on(mpegts.Events.ERROR, function () {
+        flv.on(mpegts.Events.ERROR, function (type, detail) {
             if (!usingFallback) {
                 usingFallback = true;
+                setState(false, 'FLV 失败(' + detail + ')，已回退 HLS');
                 destroyAll();
                 playHls();
             }
@@ -188,6 +192,7 @@
         fallbackTimer = setTimeout(function () {
             if (video.currentTime === 0 && !usingFallback) {
                 usingFallback = true;
+                setState(false, 'FLV 6 秒无画面，已回退 HLS');
                 destroyAll();
                 playHls();
             }
@@ -198,11 +203,19 @@
         destroyAll();
         usingFallback = false;
         setState(false, '等待码流…');
-        if (window.mpegts && mpegts.isSupported()) {
-            playFlv();
-        } else {
+        if (!window.mpegts) {
+            hint.style.display = 'block';
+            setState(false, '未加载 mpegts.min.js，已回退 HLS');
             playHls();
+            return;
         }
+        if (!mpegts.isSupported()) {
+            hint.style.display = 'block';
+            setState(false, '浏览器不支持 MSE，已回退 HLS');
+            playHls();
+            return;
+        }
+        playFlv();
     }
 
     video.addEventListener('playing', function () {
