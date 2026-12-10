@@ -245,7 +245,9 @@ void client_thread(std::shared_ptr<FlvClient> client)
         seq = g_flv_seq_tag;
     }
 
-    if (!send_all(client->fd, flv_header, sizeof(flv_header)))
+    // 注意：响应头声明了 Transfer-Encoding: chunked，所有数据（包括 FLV 文件头）
+    // 都必须按 chunk 编码写入，否则浏览器会报 ERR_INVALID_CHUNKED_ENCODING。
+    if (!send_chunk(client->fd, flv_header, sizeof(flv_header)))
         goto done;
     if (!seq.empty() && !send_chunk(client->fd, seq.data(), seq.size()))
         goto done;
@@ -276,6 +278,8 @@ void client_thread(std::shared_ptr<FlvClient> client)
     }
 
 done:
+    if (client->fd >= 0)
+        (void)send_chunk(client->fd, nullptr, 0); // 结束块（0\r\n\r\n），对端已断开时失败可忽略
     {
         std::lock_guard<std::mutex> lock(g_flv_mutex);
         client->closed = true;
