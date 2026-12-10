@@ -280,6 +280,9 @@ void hls_writer_write_access_unit(const uint8_t *data, size_t len,
     if (!g_hls_active)
         return;
 
+    // 记录上一包的相对 pts，用于推算 duration；新建 muxer 时重置。
+    static int64_t last_rel_pts = -1;
+
     if (!g_hls_ctx)
     {
         // 必须等关键帧，保证首个分片包含参数集且可独立解码。
@@ -287,6 +290,7 @@ void hls_writer_write_access_unit(const uint8_t *data, size_t len,
             return;
         if (!open_muxer(data, len, pts90k, is_hevc != 0))
             return;
+        last_rel_pts = -1;
     }
 
     AVPacket *pkt = av_packet_alloc();
@@ -304,6 +308,10 @@ void hls_writer_write_access_unit(const uint8_t *data, size_t len,
         rel = 0;
     pkt->pts = rel;
     pkt->dts = rel;
+    // duration 必须显式给出：为 0 时 FFmpeg 会逐包告警，
+    // 且只能靠相邻 pts 猜分片时长，导致 EXTINF 不精确、抬高 HLS 延迟。
+    pkt->duration = (last_rel_pts >= 0 && rel > last_rel_pts) ? (rel - last_rel_pts) : 3600;
+    last_rel_pts = rel;
     pkt->stream_index = g_hls_stream->index;
     if (is_idr)
         pkt->flags |= AV_PKT_FLAG_KEY;
