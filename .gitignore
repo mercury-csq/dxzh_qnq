@@ -8,3 +8,6 @@ data/
 *.log
 .agents/
 .codex/
+
+# 第三方前端播放库（部署时手动放置到 /www/html/hls.min.js，不入库）
+scripts/hls.min.js
