@@ -111,8 +111,11 @@
 
     function playWithHls() {
         hls = new Hls({
-            liveSyncDurationCount: 2,
-            maxBufferLength: 6,
+            liveSyncDurationCount: 1,      // 只落后 1 个分片，优先低延迟
+            liveMaxLatencyDurationCount: 3, // 落后 3 片以上则加速追帧
+            maxLiveSyncPlaybackRate: 1.5,
+            maxBufferLength: 3,
+            backBufferLength: 0,
             manifestLoadingRetryDelay: 1000,
             manifestLoadingMaxRetry: 6,
             levelLoadingMaxRetry: 4

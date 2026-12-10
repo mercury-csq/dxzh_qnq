@@ -29,8 +29,8 @@ extern "C" {
 
 namespace
 {
-constexpr int HLS_SEGMENT_SECONDS = 1;   ///< 单片时长
-constexpr int HLS_LIST_SIZE = 5;         ///< 保留分片数，约 5 秒窗口
+constexpr int HLS_SEGMENT_SECONDS = 1;   ///< 单片时长（与编码 GOP=1s 对齐）
+constexpr int HLS_LIST_SIZE = 3;         ///< 只保留 3 片，减少播放器可回退的缓冲深度
 constexpr const char *HLS_SEGMENT_NAME = "seg_%06d.ts";
 
 std::mutex g_hls_mutex;
@@ -159,9 +159,11 @@ bool open_muxer(const uint8_t *data, size_t len, int64_t pts90k, bool hevc)
         return false;
     }
 
-    const char *flags = "delete_segments+omit_endlist";
+    const char *flags = "delete_segments+omit_endlist+independent_segments";
     av_opt_set(g_hls_ctx->priv_data, "hls_time", "1", 0);
+    av_opt_set(g_hls_ctx->priv_data, "hls_init_time", "1", 0);
     av_opt_set_int(g_hls_ctx->priv_data, "hls_list_size", HLS_LIST_SIZE, 0);
+    av_opt_set_int(g_hls_ctx->priv_data, "hls_delete_threshold", 1, 0);
     av_opt_set(g_hls_ctx->priv_data, "hls_flags", flags, 0);
     av_opt_set(g_hls_ctx->priv_data, "hls_segment_filename", segment_pattern, 0);
 
