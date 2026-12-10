@@ -37,6 +37,14 @@ void hls_writer_write_access_unit(const uint8_t *data, size_t len,
 /** @brief 当前是否处于输出状态。 */
 int hls_writer_is_active(void);
 
+/**
+ * @brief 记录一次观看心跳（由网页周期性上报）。
+ *
+ * 无心跳超过内部空闲阈值后停止封装 HLS；收到新心跳后等下一个关键帧恢复，
+ * 避免无人观看时白白占用 CPU 与内存带宽。
+ */
+void hls_writer_touch_viewer(void);
+
 #ifdef __cplusplus
 }
 #endif

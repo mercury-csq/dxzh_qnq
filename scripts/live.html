@@ -114,7 +114,24 @@
         text.textContent = message;
     }
 
+    // HLS 观看心跳：页面打开 HLS 播放期间每 10 秒上报一次，
+    // 板端据此判断有无观看者，无人观看时暂停 HLS 封装。
+    var heartbeatTimer = null;
+
+    function startHeartbeat() {
+        if (heartbeatTimer) return;
+        var url = 'http://' + location.hostname + ':8080/hls/heartbeat';
+        var ping = function () { fetch(url, { cache: 'no-store' }).catch(function () {}); };
+        ping();
+        heartbeatTimer = setInterval(ping, 10000);
+    }
+
+    function stopHeartbeat() {
+        if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+    }
+
     function destroyAll() {
+        stopHeartbeat();
         if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
         if (flv) { try { flv.destroy(); } catch (e) {} flv = null; }
         if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
@@ -124,6 +141,7 @@
     }
 
     function playHls() {
+        startHeartbeat();   // 先让板端开始封装 HLS，再加载播放列表
         if (window.Hls && Hls.isSupported()) {
             modeEl.textContent = 'HLS';
             hls = new Hls({

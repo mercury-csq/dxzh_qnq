@@ -11,6 +11,8 @@
 
 #include "flv_stream.h"
 
+#include "hls_writer.h"
+
 #include <arpa/inet.h>
 #include <netinet/in.h>
 #include <netinet/tcp.h>
@@ -373,6 +375,21 @@ void accept_thread()
                 "Access-Control-Allow-Headers: *\r\n"
                 "Content-Length: 0\r\n\r\n";
             send_all(fd, opt, sizeof(opt) - 1);
+            close(fd);
+            continue;
+        }
+
+        // HLS 观看心跳：页面每隔若干秒打一次，用于判断是否有观看者，
+        // 无人观看时暂停 HLS 封装以省 CPU/内存带宽。
+        if (strstr(req, "/hls/heartbeat"))
+        {
+            hls_writer_touch_viewer();
+            static const char ack[] =
+                "HTTP/1.1 204 No Content\r\n"
+                "Access-Control-Allow-Origin: *\r\n"
+                "Content-Length: 0\r\n"
+                "Connection: close\r\n\r\n";
+            send_all(fd, ack, sizeof(ack) - 1);
             close(fd);
             continue;
         }

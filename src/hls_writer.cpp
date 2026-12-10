@@ -18,6 +18,7 @@
 #include <cstdio>
 #include <cstring>
 #include <cerrno>
+#include <chrono>
 #include <mutex>
 #include <utility>
 #include <vector>
@@ -41,6 +42,20 @@ int64_t g_hls_base_pts = -1;
 std::vector<uint8_t> g_hls_extradata;
 char g_hls_dir[256] = {0};
 bool g_hls_write_warned = false;
+
+constexpr int HLS_VIEWER_IDLE_MS = 30000;  ///< 无观看心跳超过该时长即暂停封装
+std::chrono::steady_clock::time_point g_hls_last_viewer;  ///< 最近一次观看心跳时间
+bool g_hls_pause_logged = false;                          ///< 暂停日志只打一次
+
+/** @brief 是否有活跃观看者（心跳在空闲阈值内）。 */
+bool viewer_alive_locked(void)
+{
+    if (g_hls_last_viewer.time_since_epoch().count() == 0)
+        return false;
+    const auto idle = std::chrono::duration_cast<std::chrono::milliseconds>(
+        std::chrono::steady_clock::now() - g_hls_last_viewer).count();
+    return idle < HLS_VIEWER_IDLE_MS;
+}
 
 /**
  * @brief 查找下一个 Annex-B 起始码。
@@ -248,6 +263,8 @@ int hls_writer_start(const char *dir)
 
     clean_old_segments(g_hls_dir);
     g_hls_active = true;
+    g_hls_last_viewer = std::chrono::steady_clock::time_point{};  // 等待网页心跳后再封装
+    g_hls_pause_logged = false;
     fprintf(stderr, "[hls] output enabled: %s\n", g_hls_dir);
     return 0;
 }
@@ -262,12 +279,27 @@ void hls_writer_stop(void)
         fprintf(stderr, "[hls] output stopped\n");
     }
     g_hls_active = false;
+    g_hls_last_viewer = std::chrono::steady_clock::time_point{};
+    g_hls_pause_logged = false;
 }
 
 int hls_writer_is_active(void)
 {
     std::lock_guard<std::mutex> lock(g_hls_mutex);
     return g_hls_active ? 1 : 0;
+}
+
+void hls_writer_touch_viewer(void)
+{
+    std::lock_guard<std::mutex> lock(g_hls_mutex);
+    if (!g_hls_active)
+        return;
+    g_hls_last_viewer = std::chrono::steady_clock::now();
+    if (g_hls_pause_logged)
+    {
+        fprintf(stderr, "[hls] viewer active, resuming\n");
+        g_hls_pause_logged = false;
+    }
 }
 
 void hls_writer_write_access_unit(const uint8_t *data, size_t len,
@@ -279,6 +311,21 @@ void hls_writer_write_access_unit(const uint8_t *data, size_t len,
     std::lock_guard<std::mutex> lock(g_hls_mutex);
     if (!g_hls_active)
         return;
+
+    // 无观看者时停止封装：直接返回，省掉 TS 复用与写 tmpfs 的开销。
+    if (!viewer_alive_locked())
+    {
+        if (g_hls_ctx)
+        {
+            close_muxer_locked();
+            if (!g_hls_pause_logged)
+            {
+                fprintf(stderr, "[hls] no viewer, muxer paused\n");
+                g_hls_pause_logged = true;
+            }
+        }
+        return;
+    }
 
     // 记录上一包的相对 pts，用于推算 duration；新建 muxer 时重置。
     static int64_t last_rel_pts = -1;
