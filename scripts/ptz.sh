@@ -6,6 +6,7 @@
 #   action=stop
 #   action=zoom&dir=in|out&speed=1..8
 #   action=focus&dir=in|out&speed=1..8
+#   action=iris&dir=in|out&speed=1..8
 #   action=preset_goto|preset_set|preset_del&preset=1..8
 #   action=cruise_start|cruise_stop|cruise_set|cruise_del&cruise=1..8
 #   action=light_on|light_off
@@ -49,7 +50,7 @@ case "$action" in
     move)
         valid_dir "$dir" || { printf '{"status":"error","message":"方向参数非法"}'; exit 1; }
         ;;
-    zoom|focus)
+    zoom|focus|iris)
         valid_io "$dir" || { printf '{"status":"error","message":"dir 只支持 in/out"}'; exit 1; }
         ;;
     stop)

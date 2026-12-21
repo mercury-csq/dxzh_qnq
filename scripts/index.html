@@ -137,7 +137,7 @@
         /* 预置点区占满面板剩余高度，列表内部滚动 */
         .ptz-sec.grow { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
         .ptz-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
-        .ptz-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+        .ptz-row { display: grid; grid-template-columns: repeat(6, minmax(0, 1fr)); gap: 4px; margin-top: 4px; }
         .ptz-row2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
         .ptz-key {
             height: 30px;
@@ -757,6 +757,8 @@
                         <button class="ptz-key" data-ptz-zoom="out" title="变倍 −"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M7.5 10.5h6"/></svg></button>
                         <button class="ptz-key" data-ptz-focus="in" title="聚焦 +"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M12 8v8M8 12h8"/></svg></button>
                         <button class="ptz-key" data-ptz-focus="out" title="聚焦 −"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M8 12h8"/></svg></button>
+                        <button class="ptz-key" data-ptz-iris="in" title="光圈 +"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M12 9v6M9 12h6"/></svg></button>
+                        <button class="ptz-key" data-ptz-iris="out" title="光圈 −"><svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="7"/><path d="M9 12h6"/></svg></button>
                     </div>
                 </div>
                 <div class="ptz-sec">
@@ -2073,6 +2075,7 @@
 //   action=stop
 //   action=zoom&dir=in|out&speed=1..8
 //   action=focus&dir=in|out&speed=1..8
+//   action=iris&dir=in|out&speed=1..8
 //   action=preset_goto|preset_set|preset_del&preset=1..8
 //   action=cruise_start|cruise_stop|cruise_set|cruise_del&cruise=1..8
 //   action=light_on|light_off
@@ -2119,6 +2122,7 @@
         stop: function () { send('stop', {}); },
         zoom: function (dir, sp) { send('zoom', { dir: dir, speed: sp || speed() }); },
         focus: function (dir, sp) { send('focus', { dir: dir, speed: sp || speed() }); },
+        iris: function (dir, sp) { send('iris', { dir: dir, speed: sp || speed() }); },
         presetGoto: function (n) { send('preset_goto', { preset: n }); },
         presetSet: function (n) { send('preset_set', { preset: n }); },
         presetDel: function (n) { send('preset_del', { preset: n }); },
@@ -2160,6 +2164,10 @@
 
     document.querySelectorAll('[data-ptz-focus]').forEach(function (btn) {
         btn.addEventListener('click', function () { window.ptz.focus(btn.dataset.ptzFocus); });
+    });
+
+    document.querySelectorAll('[data-ptz-iris]').forEach(function (btn) {
+        btn.addEventListener('click', function () { window.ptz.iris(btn.dataset.ptzIris); });
     });
 
     speedEl.addEventListener('input', function () {
