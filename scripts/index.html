@@ -41,16 +41,38 @@
             background: #0f4b8a;
             color: #fff;
         }
-        .tab-nav a.tab-link {
-            padding: 8px 18px;
-            font-size: 1rem;
-            border-radius: 4px;
-            font-weight: 600;
-            color: #0f4b8a;
-            text-decoration: none;
-            border: 1px solid #0f4b8a;
+        .live-player {
+            background: #000;
+            border-radius: 8px;
+            overflow: hidden;
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
         }
-        .tab-nav a.tab-link:hover { background: #0f4b8a; color: #fff; }
+        #liveVideo { display: block; width: 100%; max-height: 62vh; background: #000; }
+        .live-bar {
+            display: flex;
+            align-items: center;
+            gap: 12px;
+            margin-top: 12px;
+            font-size: 0.9rem;
+            color: #445;
+            flex-wrap: wrap;
+        }
+        .live-dot {
+            width: 10px; height: 10px; border-radius: 50%;
+            background: #bbb; display: inline-block;
+        }
+        .live-dot.on { background: #18a058; box-shadow: 0 0 6px #18a058; }
+        .live-hint {
+            margin-top: 12px;
+            padding: 12px 14px;
+            background: #fff7e6;
+            border: 1px solid #ffd591;
+            border-radius: 6px;
+            line-height: 1.7;
+            font-size: 0.88rem;
+            display: none;
+        }
+        .live-hint code { background: #fff1d6; padding: 1px 5px; border-radius: 3px; }
 
         .tab-page {
             display: none;
@@ -363,7 +385,7 @@
         <button data-tab="tab-config">⚙️ 配置</button>
         <button data-tab="tab-logs">📝 日志</button>
         <button data-tab="tab-file">📂 文件</button>
-        <a class="tab-link" href="/live.html" target="_blank" rel="noopener">▶ 实时预览</a>
+        <button data-tab="tab-live">▶ 实时预览</button>
     </nav>
 
     <!-- 状态页（保持不变） -->
@@ -536,6 +558,24 @@
             <span style="font-size:0.9rem; font-weight:600;">上传文件：</span>
             <input type="file" id="uploadFile" style="background:#fff; border:1px solid #ccc; padding:4px; font-weight:600;">
             <button class="btn success" onclick="modules.file.action('upload')">⬆️ 上传</button>
+        </div>
+    </div>
+
+    <!-- 实时预览页 -->
+    <div id="tab-live" class="tab-page">
+        <h2>▶ 实时预览</h2>
+        <div class="live-player">
+            <video id="liveVideo" controls autoplay muted playsinline></video>
+        </div>
+        <div class="live-bar">
+            <span><span id="liveDot" class="live-dot"></span> <span id="liveState">等待码流…</span></span>
+            <span id="liveMode"></span>
+            <button class="btn" id="liveRetry">🔄 重连</button>
+        </div>
+        <div id="liveHint" class="live-hint">
+            低延迟播放需要 <code>mpegts.js</code>（FLV），或 <code>hls.js</code>（HLS 回退）。<br>
+            请把对应文件放到板子 <code>/www/html/</code> 下：<code>mpegts.min.js</code> / <code>hls.min.js</code>。<br>
+            FLV 地址：<code id="liveFlvUrl"></code>（需板子 8080 端口可达）。Safari / iOS 可直接使用原生 HLS。
         </div>
     </div>
 </div>
@@ -1570,6 +1610,231 @@
         modules.status.init();
         modules.net.init();
     };
+</script>
+
+<script>
+// ============================================================
+// 实时预览
+// 只在切到“实时预览”标签页时按需加载播放器并拉流，切走立即停止，
+// 避免面板闲置时白白消耗带宽；HLS 期间每 10s 上报观看心跳。
+// ============================================================
+(function () {
+    var video  = document.getElementById('liveVideo');
+    var dot    = document.getElementById('liveDot');
+    var text   = document.getElementById('liveState');
+    var modeEl = document.getElementById('liveMode');
+    var hint   = document.getElementById('liveHint');
+    var retry  = document.getElementById('liveRetry');
+
+    var FLV_URL = 'http://' + location.hostname + ':8080/live.flv';
+    var HLS_URL = '/hls/index.m3u8';
+    document.getElementById('liveFlvUrl').textContent = FLV_URL;
+
+    var started = false;      // 当前标签页是否处于播放状态
+    var libsReady = false;    // 播放器脚本是否加载完成
+    var libsLoading = false;
+    var flv = null;
+    var hls = null;
+    var fallbackTimer = null;
+    var usingFallback = false;
+    var heartbeatTimer = null;
+
+    function setState(live, message) {
+        dot.className = live ? 'live-dot on' : 'live-dot';
+        text.textContent = message;
+    }
+
+    function startHeartbeat() {
+        if (heartbeatTimer) return;
+        var url = 'http://' + location.hostname + ':8080/hls/heartbeat';
+        var ping = function () { fetch(url, { cache: 'no-store' }).catch(function () {}); };
+        ping();
+        heartbeatTimer = setInterval(ping, 10000);
+    }
+
+    function stopHeartbeat() {
+        if (heartbeatTimer) { clearInterval(heartbeatTimer); heartbeatTimer = null; }
+    }
+
+    function destroyAll() {
+        stopHeartbeat();
+        if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+        if (flv) { try { flv.destroy(); } catch (e) {} flv = null; }
+        if (hls) { try { hls.destroy(); } catch (e) {} hls = null; }
+        video.removeAttribute('src');
+        video.load();
+        modeEl.textContent = '';
+    }
+
+    function loadLibs(done) {
+        if (libsReady) { done(); return; }
+        if (libsLoading) { setTimeout(function () { loadLibs(done); }, 200); return; }
+        libsLoading = true;
+        // 先 mpegts（FLV 低延迟），再 hls（回退）；任一缺失都不阻断流程。
+        var s1 = document.createElement('script');
+        s1.src = '/mpegts.min.js';
+        s1.onload = function () {
+            var s2 = document.createElement('script');
+            s2.src = '/hls.min.js';
+            s2.onload = s2.onerror = function () {
+                libsReady = true;
+                libsLoading = false;
+                done();
+            };
+            document.head.appendChild(s2);
+        };
+        s1.onerror = function () {
+            libsReady = true;
+            libsLoading = false;
+            done();
+        };
+        document.head.appendChild(s1);
+    }
+
+    function playHls() {
+        startHeartbeat();   // 先让板端开始封装 HLS，再加载播放列表
+        if (window.Hls && Hls.isSupported()) {
+            modeEl.textContent = 'HLS';
+            hls = new Hls({
+                liveSyncDurationCount: 1,
+                liveMaxLatencyDurationCount: 3,
+                maxLiveSyncPlaybackRate: 1.5,
+                maxBufferLength: 3,
+                backBufferLength: 0,
+                manifestLoadingRetryDelay: 1000,
+                manifestLoadingMaxRetry: 6,
+                levelLoadingMaxRetry: 4
+            });
+            hls.loadSource(HLS_URL);
+            hls.attachMedia(video);
+            hls.on(Hls.Events.MANIFEST_PARSED, function () { video.play().catch(function () {}); });
+            hls.on(Hls.Events.FRAG_BUFFERED, function () { setState(true, '直播中'); });
+            hls.on(Hls.Events.ERROR, function (_e, data) {
+                if (!data || !data.fatal) return;
+                setState(false, 'HLS 错误：' + data.details + '，正在重试');
+                if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
+                    setTimeout(function () { hls.startLoad(); }, 1500);
+                } else if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                    hls.recoverMediaError();
+                } else {
+                    destroyAll();
+                    setTimeout(init, 2000);
+                }
+            });
+        } else if (video.canPlayType('application/vnd.apple.mpegurl')) {
+            modeEl.textContent = 'HLS（原生）';
+            video.src = HLS_URL;
+            video.addEventListener('playing', function () { setState(true, '直播中'); });
+            video.play().catch(function () {});
+        } else {
+            hint.style.display = 'block';
+            setState(false, '缺少播放器脚本');
+        }
+    }
+
+    function playFlv() {
+        modeEl.textContent = 'FLV';
+        flv = mpegts.createPlayer({
+            type: 'flv',
+            isLive: true,
+            url: FLV_URL
+        }, {
+            enableWorker: false,
+            enableStashBuffer: false,      // 关闭预缓冲，直接消费最新数据
+            lazyLoad: false,
+            liveBufferLatencyChasing: true,
+            liveBufferLatencyMaxLatency: 0.8,
+            liveBufferLatencyMinRemain: 0.1
+        });
+        flv.attachMediaElement(video);
+        flv.load();
+        flv.play().catch(function () {});
+        flv.on(mpegts.Events.ERROR, function (type, detail) {
+            if (!usingFallback && started) {
+                usingFallback = true;
+                setState(false, 'FLV 失败(' + detail + ')，已回退 HLS');
+                destroyAll();
+                playHls();
+            }
+        });
+        // 6 秒内没有出画（例如服务端为 H.265），自动回退 HLS。
+        fallbackTimer = setTimeout(function () {
+            if (video.currentTime === 0 && !usingFallback && started) {
+                usingFallback = true;
+                setState(false, 'FLV 6 秒无画面，已回退 HLS');
+                destroyAll();
+                playHls();
+            }
+        }, 6000);
+    }
+
+    function init() {
+        if (!started) return;
+        destroyAll();
+        usingFallback = false;
+        hint.style.display = 'none';
+        setState(false, '等待码流…');
+        if (!window.mpegts) {
+            hint.style.display = 'block';
+            setState(false, '未加载 mpegts.min.js，已回退 HLS');
+            playHls();
+            return;
+        }
+        if (!mpegts.isSupported()) {
+            hint.style.display = 'block';
+            setState(false, '浏览器不支持 MSE，已回退 HLS');
+            playHls();
+            return;
+        }
+        playFlv();
+    }
+
+    function start() {
+        if (started) {
+            video.play().catch(function () {});
+            return;
+        }
+        started = true;
+        hint.style.display = 'none';
+        setState(false, '加载播放器…');
+        loadLibs(init);
+    }
+
+    function stop() {
+        if (!started) return;
+        started = false;
+        destroyAll();
+        setState(false, '已暂停（离开页面即停止拉流）');
+    }
+
+    video.addEventListener('playing', function () {
+        if (!started) return;
+        setState(true, '直播中');
+        if (fallbackTimer) { clearTimeout(fallbackTimer); fallbackTimer = null; }
+    });
+    video.addEventListener('stalled', function () {
+        if (started) setState(false, '缓冲中…');
+    });
+    retry.addEventListener('click', init);
+
+    // 每秒刷新“播放器内已缓冲的时长”，用于区分播放器缓冲与服务端/摄像机延迟。
+    setInterval(function () {
+        if (!started || !video.buffered.length) return;
+        try {
+            var ahead = video.buffered.end(video.buffered.length - 1) - video.currentTime;
+            modeEl.textContent = (flv ? 'FLV' : 'HLS') + ' · 缓冲 ' + ahead.toFixed(2) + 's';
+        } catch (e) {}
+    }, 1000);
+
+    // 切到本标签页才拉流，切走立即停止。
+    document.querySelectorAll('.tab-nav button').forEach(function (btn) {
+        btn.addEventListener('click', function () {
+            if (btn.dataset.tab === 'tab-live') start();
+            else stop();
+        });
+    });
+    window.addEventListener('pagehide', stop);
+})();
 </script>
 </body>
 </html>

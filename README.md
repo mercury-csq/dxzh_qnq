@@ -387,7 +387,8 @@ target_clear_seconds 60
 - HLS：分片写入 `/tmp/hls`，每片 1 秒、保留 3 片，m3u8 不带 `ENDLIST`；
 - HLS 按需输出：页面播放 HLS 时每 10 秒上报一次心跳（`http://<板子IP>:8080/hls/heartbeat`），
   超过 30 秒没有心跳即停止封装并关闭 muxer；收到新心跳后等下一个关键帧恢复。
-  无人观看时 HLS 不占 CPU、不写分片，也不产生网络流量；直接访问 `m3u8` 而不经 `live.html` 不会启动 HLS；
+  无人观看时 HLS 不占 CPU、不写分片，也不产生网络流量；直接访问 `m3u8` 而不经面板的“实时预览”页
+  （`/index.html` → `▶ 实时预览`）不会启动 HLS；
 - 两者都要等第一个关键帧（含 SPS/PPS）才开始输出；
 - 只对 H.264 输出 FLV，H.265 时前端自动回退 HLS。
 
@@ -420,10 +421,10 @@ $HTTP["url"] =~ "^/hls/" {
 ### 前端
 
 ```bash
-cp scripts/live.html          /www/html/live.html
+cp scripts/index.html         /www/html/index.html
 cp <下载的 mpegts.min.js>     /www/html/mpegts.min.js   # FLV 播放（低延迟）
 cp <下载的 hls.min.js>        /www/html/hls.min.js      # HLS 回退（可选）
-chmod 0644 /www/html/live.html /www/html/mpegts.min.js /www/html/hls.min.js
+chmod 0644 /www/html/index.html /www/html/mpegts.min.js /www/html/hls.min.js
 ```
 
 两个播放库都不随仓库分发：
@@ -431,7 +432,7 @@ chmod 0644 /www/html/live.html /www/html/mpegts.min.js /www/html/hls.min.js
 - `mpegts.js`（约 200KB）用于 FLV，缺省时自动改用 HLS；
 - `hls.js 1.5.x`（约 500KB）用于 HLS 回退，Safari/iOS 用原生 HLS 可不需要。
 
-访问 `http://<板子IP>/live.html`，面板页 `/index.html` 顶部也有“实时预览”入口。页面右下角会显示当前使用的通道（FLV / HLS）。
+访问 `http://<板子IP>/index.html`，点击顶部“▶ 实时预览”标签即可观看。播放器只在切到该标签页时按需加载脚本并拉流，切走立即停止（同时停发 HLS 心跳），右下角会显示当前使用的通道与缓冲时长。
 
 ### 注意事项
 
