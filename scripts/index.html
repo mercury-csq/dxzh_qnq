@@ -74,6 +74,93 @@
         }
         .live-hint code { background: #fff1d6; padding: 1px 5px; border-radius: 3px; }
 
+        /* ---------- 云台控制面板（深色，图标按钮风格） ---------- */
+        .live-stage { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
+        .live-main { flex: 1 1 480px; min-width: 300px; }
+        .ptz-panel {
+            flex: 0 0 224px;
+            width: 224px;
+            background: #232323;
+            border: 1px solid #3a3a3a;
+            border-radius: 6px;
+            color: #d6d6d6;
+            font-size: 12px;
+            overflow: hidden;
+            user-select: none;
+        }
+        .ptz-title {
+            padding: 8px 10px;
+            background: #2b2b2b;
+            border-bottom: 1px solid #3a3a3a;
+            color: #cfcfcf;
+        }
+        .ptz-title span { display: inline-block; padding-bottom: 2px; border-bottom: 2px solid #d9372b; }
+        .ptz-sec { padding: 8px 10px; border-bottom: 1px solid #333333; }
+        .ptz-sec:last-of-type { border-bottom: none; }
+        .ptz-label { color: #8e8e8e; margin-bottom: 6px; }
+        .ptz-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
+        .ptz-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+        .ptz-key {
+            height: 30px;
+            display: flex; align-items: center; justify-content: center;
+            padding: 0;
+            background: #2e2e2e;
+            border: 1px solid #3d3d3d;
+            border-radius: 3px;
+            color: #d0d0d0;
+            cursor: pointer;
+        }
+        .ptz-key svg {
+            width: 16px; height: 16px;
+            fill: none; stroke: currentColor;
+            stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+        }
+        .ptz-key:hover { background: #3a3a3a; color: #ffffff; }
+        .ptz-key.active { background: #d9372b; border-color: #d9372b; color: #ffffff; }
+        .ptz-speed { display: flex; align-items: center; gap: 8px; }
+        .ptz-speed input[type=range] {
+            flex: 1; height: 4px; border-radius: 2px; outline: none;
+            -webkit-appearance: none; appearance: none;
+            background: linear-gradient(#d9372b, #d9372b) 0/50% no-repeat, #4a4a4a;
+            cursor: pointer;
+        }
+        .ptz-speed input[type=range]::-webkit-slider-thumb {
+            -webkit-appearance: none; appearance: none;
+            width: 11px; height: 11px; border-radius: 50%;
+            background: #e8e8e8; border: 1px solid #9a9a9a;
+        }
+        .ptz-speed input[type=range]::-moz-range-thumb {
+            width: 10px; height: 10px; border-radius: 50%;
+            background: #e8e8e8; border: 1px solid #9a9a9a;
+        }
+        .ptz-val {
+            width: 24px; padding: 2px 0; text-align: center;
+            background: #1b1b1b; border: 1px solid #3d3d3d; border-radius: 3px;
+            color: #e6e6e6;
+        }
+        .ptz-list { max-height: 170px; overflow-y: auto; }
+        .ptz-item {
+            display: flex; align-items: center; justify-content: space-between;
+            padding: 5px 6px; border-radius: 3px; color: #c8c8c8;
+        }
+        .ptz-item:hover { background: #333333; color: #ffffff; }
+        .ptz-item .acts { display: flex; gap: 6px; opacity: 0.35; }
+        .ptz-item:hover .acts { opacity: 1; }
+        .ptz-mini {
+            padding: 0; background: none; border: none;
+            color: inherit; font-size: 11px; cursor: pointer;
+        }
+        .ptz-mini:hover { color: #ff6b5b; }
+        .ptz-status {
+            padding: 7px 10px;
+            border-top: 1px solid #333333;
+            color: #8e8e8e;
+            line-height: 1.5;
+        }
+        @media (max-width: 760px) {
+            .ptz-panel { flex: 1 1 100%; width: auto; }
+        }
+
         .tab-page {
             display: none;
             background: #ffffff;
@@ -561,22 +648,62 @@
         </div>
     </div>
 
-    <!-- 实时预览页 -->
+    <!-- 实时预览页（含云台控制面板） -->
     <div id="tab-live" class="tab-page">
         <h2>▶ 实时预览</h2>
-        <div class="live-player">
-            <!-- 直播流不用原生 controls，避免出现无意义的进度条 -->
-            <video id="liveVideo" autoplay muted playsinline></video>
-        </div>
-        <div class="live-bar">
-            <span><span id="liveDot" class="live-dot"></span> <span id="liveState">等待码流…</span></span>
-            <span id="liveMode"></span>
-            <button class="btn" id="liveRetry">🔄 重连</button>
-        </div>
-        <div id="liveHint" class="live-hint">
-            低延迟播放需要 <code>mpegts.js</code>（FLV），或 <code>hls.js</code>（HLS 回退）。<br>
-            请把对应文件放到板子 <code>/www/html/</code> 下：<code>mpegts.min.js</code> / <code>hls.min.js</code>。<br>
-            FLV 地址：<code id="liveFlvUrl"></code>（需板子 8080 端口可达）。Safari / iOS 可直接使用原生 HLS。
+        <div class="live-stage">
+            <div class="live-main">
+                <div class="live-player">
+                    <!-- 直播流不用原生 controls，避免出现无意义的进度条 -->
+                    <video id="liveVideo" autoplay muted playsinline></video>
+                </div>
+                <div class="live-bar">
+                    <span><span id="liveDot" class="live-dot"></span> <span id="liveState">等待码流…</span></span>
+                    <span id="liveMode"></span>
+                    <button class="btn" id="liveRetry">🔄 重连</button>
+                </div>
+                <div id="liveHint" class="live-hint">
+                    低延迟播放需要 <code>mpegts.js</code>（FLV），或 <code>hls.js</code>（HLS 回退）。<br>
+                    请把对应文件放到板子 <code>/www/html/</code> 下：<code>mpegts.min.js</code> / <code>hls.min.js</code>。<br>
+                    FLV 地址：<code id="liveFlvUrl"></code>（需板子 8080 端口可达）。Safari / iOS 可直接使用原生 HLS。
+                </div>
+            </div>
+
+            <!-- 云台控制：界面与前端接口已就绪，底层实现见 scripts/ptz.sh -->
+            <aside class="ptz-panel">
+                <div class="ptz-title"><span>云台控制</span></div>
+                <div class="ptz-sec">
+                    <div class="ptz-pad">
+                        <button class="ptz-key" data-ptz-move="upleft" title="左上"><svg viewBox="0 0 24 24"><path d="M18 18 8 8m0 5V8h5"/></svg></button>
+                        <button class="ptz-key" data-ptz-move="up" title="上"><svg viewBox="0 0 24 24"><path d="M12 19V5m-5 5 5-5 5 5"/></svg></button>
+                        <button class="ptz-key" data-ptz-move="upright" title="右上"><svg viewBox="0 0 24 24"><path d="M6 18 16 8m-4 0h4v4"/></svg></button>
+                        <button class="ptz-key" data-ptz-move="left" title="左"><svg viewBox="0 0 24 24"><path d="M19 12H5m5-5-5 5 5 5"/></svg></button>
+                        <button class="ptz-key" data-ptz-stop="1" title="停止"><svg viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1"/></svg></button>
+                        <button class="ptz-key" data-ptz-move="right" title="右"><svg viewBox="0 0 24 24"><path d="M5 12h14m-5-5 5 5-5 5"/></svg></button>
+                        <button class="ptz-key" data-ptz-move="downleft" title="左下"><svg viewBox="0 0 24 24"><path d="M18 6 8 16m5 0H8v-5"/></svg></button>
+                        <button class="ptz-key" data-ptz-move="down" title="下"><svg viewBox="0 0 24 24"><path d="M12 5v14m-5-5 5 5 5-5"/></svg></button>
+                        <button class="ptz-key" data-ptz-move="downright" title="右下"><svg viewBox="0 0 24 24"><path d="M6 6l10 10m-5 0h5v-5"/></svg></button>
+                    </div>
+                    <div class="ptz-row">
+                        <button class="ptz-key" data-ptz-zoom="in" title="变倍 +"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M10.5 7.5v6M7.5 10.5h6"/></svg></button>
+                        <button class="ptz-key" data-ptz-zoom="out" title="变倍 −"><svg viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="M15 15l5 5M7.5 10.5h6"/></svg></button>
+                        <button class="ptz-key" data-ptz-focus="in" title="聚焦 +"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M12 8v8M8 12h8"/></svg></button>
+                        <button class="ptz-key" data-ptz-focus="out" title="聚焦 −"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5M8 12h8"/></svg></button>
+                    </div>
+                </div>
+                <div class="ptz-sec">
+                    <div class="ptz-label">速度</div>
+                    <div class="ptz-speed">
+                        <input type="range" id="ptzSpeed" min="1" max="8" step="1" value="4">
+                        <span class="ptz-val" id="ptzSpeedVal">4</span>
+                    </div>
+                </div>
+                <div class="ptz-sec">
+                    <div class="ptz-label">预置点</div>
+                    <div class="ptz-list" id="ptzPresetList"></div>
+                </div>
+                <div class="ptz-status" id="ptzStatus">云台接口已定义，底层控制待接入</div>
+            </aside>
         </div>
     </div>
 </div>
@@ -1849,6 +1976,136 @@
         });
     });
     window.addEventListener('pagehide', stop);
+})();
+</script>
+
+<script>
+// ============================================================
+// 云台控制（PTZ）
+// 界面与接口契约先落地，底层动作由 /cgi-bin/ptz.sh 后续实现；
+// 所有操作统一走 POST /cgi-bin/ptz.sh：
+//   action=move&dir=up|down|left|right|upleft|upright|downleft|downright&speed=1..8
+//   action=stop
+//   action=zoom&dir=in|out&speed=1..8
+//   action=focus&dir=in|out&speed=1..8
+//   action=preset_goto|preset_set|preset_del&preset=1..8
+//   action=cruise_start|cruise_stop&cruise=1..8
+// ============================================================
+(function () {
+    var statusEl = document.getElementById('ptzStatus');
+    var speedEl  = document.getElementById('ptzSpeed');
+    var speedVal = document.getElementById('ptzSpeedVal');
+    var listEl   = document.getElementById('ptzPresetList');
+
+    function speed() { return parseInt(speedEl.value, 10) || 4; }
+
+    function paintSpeed() {
+        var pct = (speed() - 1) / 7 * 100;
+        speedEl.style.background =
+            'linear-gradient(#d9372b,#d9372b) 0/' + pct + '% no-repeat, #4a4a4a';
+    }
+
+    function setStatus(msg, warn) {
+        statusEl.textContent = msg;
+        statusEl.style.color = warn ? '#ff8a7a' : '#8e8e8e';
+    }
+
+    // 统一出口：后端补上后界面无需再改，只认 status=success。
+    function send(action, params) {
+        var data = { action: action };
+        for (var k in params) {
+            if (params.hasOwnProperty(k)) data[k] = params[k];
+        }
+        callCGI('ptz.sh', data, function (res) {
+            if (res && res.status === 'success') {
+                setStatus('已发送：' + action);
+            } else {
+                setStatus('接口未就绪：' + ((res && (res.message || res.status)) || '无响应'), true);
+            }
+        });
+    }
+
+    // 对外暴露的前端接口，便于后续接入键盘快捷键或其它页面复用。
+    window.ptz = {
+        move: function (dir, sp) { send('move', { dir: dir, speed: sp || speed() }); },
+        stop: function () { send('stop', {}); },
+        zoom: function (dir, sp) { send('zoom', { dir: dir, speed: sp || speed() }); },
+        focus: function (dir, sp) { send('focus', { dir: dir, speed: sp || speed() }); },
+        presetGoto: function (n) { send('preset_goto', { preset: n }); },
+        presetSet: function (n) { send('preset_set', { preset: n }); },
+        presetDel: function (n) { send('preset_del', { preset: n }); },
+        cruiseStart: function (n) { send('cruise_start', { cruise: n }); },
+        cruiseStop: function (n) { send('cruise_stop', { cruise: n }); }
+    };
+
+    // 方向键：按住持续转动，松开/移出即停（与常见云台面板一致）。
+    document.querySelectorAll('[data-ptz-move]').forEach(function (btn) {
+        var dir = btn.dataset.ptzMove;
+        var press = function (e) {
+            e.preventDefault();
+            btn.classList.add('active');
+            window.ptz.move(dir);
+        };
+        var release = function () {
+            if (!btn.classList.contains('active')) return;
+            btn.classList.remove('active');
+            window.ptz.stop();
+        };
+        btn.addEventListener('mousedown', press);
+        btn.addEventListener('touchstart', press, { passive: false });
+        ['mouseup', 'mouseleave', 'touchend', 'touchcancel'].forEach(function (ev) {
+            btn.addEventListener(ev, release);
+        });
+    });
+
+    document.querySelector('[data-ptz-stop]').addEventListener('click', function () {
+        window.ptz.stop();
+    });
+
+    document.querySelectorAll('[data-ptz-zoom]').forEach(function (btn) {
+        btn.addEventListener('click', function () { window.ptz.zoom(btn.dataset.ptzZoom); });
+    });
+
+    document.querySelectorAll('[data-ptz-focus]').forEach(function (btn) {
+        btn.addEventListener('click', function () { window.ptz.focus(btn.dataset.ptzFocus); });
+    });
+
+    speedEl.addEventListener('input', function () {
+        speedVal.textContent = speed();
+        paintSpeed();
+    });
+
+    // 预置点列表（1~8），调用/设置复用同一接口。
+    for (var i = 1; i <= 8; i++) {
+        (function (n) {
+            var row = document.createElement('div');
+            row.className = 'ptz-item';
+
+            var name = document.createElement('span');
+            name.textContent = '预置点' + (n < 10 ? '0' + n : n);
+
+            var acts = document.createElement('span');
+            acts.className = 'acts';
+
+            var call = document.createElement('button');
+            call.className = 'ptz-mini';
+            call.textContent = '调用';
+            call.addEventListener('click', function () { window.ptz.presetGoto(n); });
+
+            var save = document.createElement('button');
+            save.className = 'ptz-mini';
+            save.textContent = '设置';
+            save.addEventListener('click', function () { window.ptz.presetSet(n); });
+
+            acts.appendChild(call);
+            acts.appendChild(save);
+            row.appendChild(name);
+            row.appendChild(acts);
+            listEl.appendChild(row);
+        })(i);
+    }
+
+    paintSpeed();
 })();
 </script>
 </body>

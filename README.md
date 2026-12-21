@@ -422,9 +422,11 @@ $HTTP["url"] =~ "^/hls/" {
 
 ```bash
 cp scripts/index.html         /www/html/index.html
+cp scripts/ptz.sh             /www/html/cgi-bin/ptz.sh  # 云台控制接口（底层待补充）
 cp <下载的 mpegts.min.js>     /www/html/mpegts.min.js   # FLV 播放（低延迟）
 cp <下载的 hls.min.js>        /www/html/hls.min.js      # HLS 回退（可选）
 chmod 0644 /www/html/index.html /www/html/mpegts.min.js /www/html/hls.min.js
+chmod 0755 /www/html/cgi-bin/ptz.sh
 ```
 
 两个播放库都不随仓库分发：
@@ -433,6 +435,8 @@ chmod 0644 /www/html/index.html /www/html/mpegts.min.js /www/html/hls.min.js
 - `hls.js 1.5.x`（约 500KB）用于 HLS 回退，Safari/iOS 用原生 HLS 可不需要。
 
 访问 `http://<板子IP>/index.html`，点击顶部“▶ 实时预览”标签即可观看。播放器只在切到该标签页时按需加载脚本并拉流，切走立即停止（同时停发 HLS 心跳），右下角会显示当前使用的通道与缓冲时长。
+
+预览页右侧是深色“云台控制”面板：八方向键（按住转动、松开停止）、变倍/聚焦、1~8 速度滑杆、1~8 预置点。面板与视频流解耦，不拉流也能操作；所有动作统一 `POST /cgi-bin/ptz.sh`，参数与动作白名单见 [scripts/ptz.sh](scripts/ptz.sh)。当前接口只做校验并返回 `status=pending`，页面状态栏提示“接口未就绪”，底层云台控制（ONVIF PTZ 或主程序控制通道）待补充。
 
 ### 注意事项
 
