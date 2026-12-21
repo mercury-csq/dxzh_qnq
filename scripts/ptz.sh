@@ -7,7 +7,9 @@
 #   action=zoom&dir=in|out&speed=1..8
 #   action=focus&dir=in|out&speed=1..8
 #   action=preset_goto|preset_set|preset_del&preset=1..8
-#   action=cruise_start|cruise_stop&cruise=1..8
+#   action=cruise_start|cruise_stop|cruise_set|cruise_del&cruise=1..8
+#   action=light_on|light_off
+#   action=wiper_on|wiper_off
 #
 # 参数校验已生效，底层控制尚未接入，统一返回 status=pending，
 # 网页据此提示“接口未就绪”。补齐实现时只需替换文件末尾的 TODO 分支。
@@ -55,8 +57,10 @@ case "$action" in
     preset_goto|preset_set|preset_del)
         valid_no "$preset" || { printf '{"status":"error","message":"预置点编号需为 1~8"}'; exit 1; }
         ;;
-    cruise_start|cruise_stop)
+    cruise_start|cruise_stop|cruise_set|cruise_del)
         valid_no "$cruise" || { printf '{"status":"error","message":"巡航路径编号需为 1~8"}'; exit 1; }
+        ;;
+    light_on|light_off|wiper_on|wiper_off)
         ;;
     *)
         printf '{"status":"error","message":"未知动作"}'

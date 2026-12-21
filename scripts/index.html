@@ -138,6 +138,7 @@
         .ptz-sec.grow { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
         .ptz-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
         .ptz-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
+        .ptz-row2 { display: grid; grid-template-columns: repeat(2, 1fr); gap: 4px; }
         .ptz-key {
             height: 30px;
             display: flex; align-items: center; justify-content: center;
@@ -155,6 +156,10 @@
         }
         .ptz-key:hover { background: #3a3a3a; color: #ffffff; }
         .ptz-key.active { background: #d9372b; border-color: #d9372b; color: #ffffff; }
+        /* 灯光 / 雨刷：按下后保持红色表示当前处于开启状态 */
+        .ptz-toggle { gap: 5px; font-size: 11px; }
+        .ptz-toggle svg { width: 14px; height: 14px; }
+        .ptz-key.on { background: #d9372b; border-color: #d9372b; color: #ffffff; }
         .ptz-speed { display: flex; align-items: center; gap: 8px; }
         .ptz-speed input[type=range] {
             flex: 1; height: 4px; border-radius: 2px; outline: none;
@@ -177,6 +182,15 @@
             color: #e6e6e6;
         }
         .ptz-list { flex: 1 1 auto; min-height: 60px; overflow-y: auto; }
+        /* 预置点 / 巡航路径 切换 */
+        .ptz-tabs { display: flex; gap: 4px; margin-bottom: 6px; }
+        .ptz-tab {
+            flex: 1; padding: 4px 0;
+            background: #2e2e2e; border: 1px solid #3d3d3d; border-radius: 3px;
+            color: #c8c8c8; font-size: 11px; cursor: pointer;
+        }
+        .ptz-tab:hover { background: #3a3a3a; color: #ffffff; }
+        .ptz-tab.active { background: #d9372b; border-color: #d9372b; color: #ffffff; }
         .ptz-item {
             display: flex; align-items: center; justify-content: space-between;
             padding: 5px 6px; border-radius: 3px; color: #c8c8c8;
@@ -185,8 +199,15 @@
         .ptz-item .acts { display: flex; gap: 6px; opacity: 0.35; }
         .ptz-item:hover .acts { opacity: 1; }
         .ptz-mini {
-            padding: 0; background: none; border: none;
-            color: inherit; font-size: 11px; cursor: pointer;
+            display: flex; align-items: center; justify-content: center;
+            width: 16px; height: 16px; padding: 0;
+            background: none; border: none;
+            color: inherit; cursor: pointer;
+        }
+        .ptz-mini svg {
+            width: 12px; height: 12px;
+            fill: none; stroke: currentColor;
+            stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round;
         }
         .ptz-mini:hover { color: #ff6b5b; }
         .ptz-status {
@@ -745,9 +766,26 @@
                         <span class="ptz-val" id="ptzSpeedVal">4</span>
                     </div>
                 </div>
+                <div class="ptz-sec">
+                    <div class="ptz-label">灯光 / 雨刷</div>
+                    <div class="ptz-row2">
+                        <button class="ptz-key ptz-toggle" data-ptz-light="1" title="灯光开关">
+                            <svg viewBox="0 0 24 24"><path d="M12 3a6 6 0 0 0-3.5 10.9V16h7v-2.1A6 6 0 0 0 12 3z"/><path d="M9.5 19h5M10.5 22h3"/></svg>
+                            <span>灯光</span>
+                        </button>
+                        <button class="ptz-key ptz-toggle" data-ptz-wiper="1" title="雨刷开关">
+                            <svg viewBox="0 0 24 24"><path d="M4 20 18 7m-2-2 4 2-2 4"/><path d="M6 7v2.5M10 5v2.5"/></svg>
+                            <span>雨刷</span>
+                        </button>
+                    </div>
+                </div>
                 <div class="ptz-sec grow">
-                    <div class="ptz-label">预置点</div>
+                    <div class="ptz-tabs">
+                        <button class="ptz-tab active" data-ptz-list="preset">预置点</button>
+                        <button class="ptz-tab" data-ptz-list="cruise">巡航路径</button>
+                    </div>
                     <div class="ptz-list" id="ptzPresetList"></div>
+                    <div class="ptz-list" id="ptzCruiseList" hidden></div>
                 </div>
                 <div class="ptz-status" id="ptzStatus">云台接口已定义，底层控制待接入</div>
             </aside>
@@ -2036,13 +2074,16 @@
 //   action=zoom&dir=in|out&speed=1..8
 //   action=focus&dir=in|out&speed=1..8
 //   action=preset_goto|preset_set|preset_del&preset=1..8
-//   action=cruise_start|cruise_stop&cruise=1..8
+//   action=cruise_start|cruise_stop|cruise_set|cruise_del&cruise=1..8
+//   action=light_on|light_off
+//   action=wiper_on|wiper_off
 // ============================================================
 (function () {
     var statusEl = document.getElementById('ptzStatus');
     var speedEl  = document.getElementById('ptzSpeed');
     var speedVal = document.getElementById('ptzSpeedVal');
-    var listEl   = document.getElementById('ptzPresetList');
+    var presetList = document.getElementById('ptzPresetList');
+    var cruiseList = document.getElementById('ptzCruiseList');
 
     function speed() { return parseInt(speedEl.value, 10) || 4; }
 
@@ -2082,7 +2123,11 @@
         presetSet: function (n) { send('preset_set', { preset: n }); },
         presetDel: function (n) { send('preset_del', { preset: n }); },
         cruiseStart: function (n) { send('cruise_start', { cruise: n }); },
-        cruiseStop: function (n) { send('cruise_stop', { cruise: n }); }
+        cruiseStop: function (n) { send('cruise_stop', { cruise: n }); },
+        cruiseSet: function (n) { send('cruise_set', { cruise: n }); },
+        cruiseDel: function (n) { send('cruise_del', { cruise: n }); },
+        light: function (on) { send(on ? 'light_on' : 'light_off', {}); },
+        wiper: function (on) { send(on ? 'wiper_on' : 'wiper_off', {}); }
     };
 
     // 方向键：按住持续转动，松开/移出即停（与常见云台面板一致）。
@@ -2122,35 +2167,75 @@
         paintSpeed();
     });
 
-    // 预置点列表（1~8），调用/设置复用同一接口。
+    // 预置点与巡航路径列表共用同一套行样式，右侧为细线图标操作按钮。
+    var ICON = {
+        play: '<svg viewBox="0 0 24 24"><path d="M8 5l10 7-10 7z"/></svg>',
+        stop: '<svg viewBox="0 0 24 24"><rect x="7" y="7" width="10" height="10" rx="1"/></svg>',
+        gear: '<svg viewBox="0 0 24 24"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M18.4 5.6l-2.1 2.1M7.7 16.3l-2.1 2.1"/></svg>',
+        del: '<svg viewBox="0 0 24 24"><path d="M5 7h14M9 7V5h6v2M7 7l1 13h8l1-13"/></svg>'
+    };
+
+    function addRow(list, name, actions) {
+        var row = document.createElement('div');
+        row.className = 'ptz-item';
+
+        var label = document.createElement('span');
+        label.textContent = name;
+
+        var acts = document.createElement('span');
+        acts.className = 'acts';
+        actions.forEach(function (a) {
+            var btn = document.createElement('button');
+            btn.className = 'ptz-mini';
+            btn.title = a.title;
+            btn.innerHTML = a.icon;
+            btn.addEventListener('click', a.fn);
+            acts.appendChild(btn);
+        });
+
+        row.appendChild(label);
+        row.appendChild(acts);
+        list.appendChild(row);
+    }
+
     for (var i = 1; i <= 8; i++) {
         (function (n) {
-            var row = document.createElement('div');
-            row.className = 'ptz-item';
-
-            var name = document.createElement('span');
-            name.textContent = '预置点' + (n < 10 ? '0' + n : n);
-
-            var acts = document.createElement('span');
-            acts.className = 'acts';
-
-            var call = document.createElement('button');
-            call.className = 'ptz-mini';
-            call.textContent = '调用';
-            call.addEventListener('click', function () { window.ptz.presetGoto(n); });
-
-            var save = document.createElement('button');
-            save.className = 'ptz-mini';
-            save.textContent = '设置';
-            save.addEventListener('click', function () { window.ptz.presetSet(n); });
-
-            acts.appendChild(call);
-            acts.appendChild(save);
-            row.appendChild(name);
-            row.appendChild(acts);
-            listEl.appendChild(row);
+            addRow(presetList, '预置点' + (n < 10 ? '0' + n : n), [
+                { title: '调用', icon: ICON.play, fn: function () { window.ptz.presetGoto(n); } },
+                { title: '设置', icon: ICON.gear, fn: function () { window.ptz.presetSet(n); } }
+            ]);
+            addRow(cruiseList, '巡航路径' + n, [
+                { title: '启动', icon: ICON.play, fn: function () { window.ptz.cruiseStart(n); } },
+                { title: '停止', icon: ICON.stop, fn: function () { window.ptz.cruiseStop(n); } },
+                { title: '设置', icon: ICON.gear, fn: function () { window.ptz.cruiseSet(n); } },
+                { title: '删除', icon: ICON.del, fn: function () { window.ptz.cruiseDel(n); } }
+            ]);
         })(i);
     }
+
+    // 预置点 / 巡航路径 列表切换
+    var listTabs = document.querySelectorAll('[data-ptz-list]');
+    listTabs.forEach(function (tab) {
+        tab.addEventListener('click', function () {
+            var cruise = tab.dataset.ptzList === 'cruise';
+            listTabs.forEach(function (t) { t.classList.toggle('active', t === tab); });
+            presetList.hidden = cruise;
+            cruiseList.hidden = !cruise;
+        });
+    });
+
+    // 灯光 / 雨刷：本地记录开关状态，点击即切换并下发 on/off。
+    function bindToggle(selector, apply) {
+        var btn = document.querySelector(selector);
+        var on = false;
+        btn.addEventListener('click', function () {
+            on = !on;
+            btn.classList.toggle('on', on);
+            apply(on);
+        });
+    }
+    bindToggle('[data-ptz-light]', function (on) { window.ptz.light(on); });
+    bindToggle('[data-ptz-wiper]', function (on) { window.ptz.wiper(on); });
 
     paintSpeed();
 })();
