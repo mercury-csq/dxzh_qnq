@@ -47,7 +47,7 @@
             overflow: hidden;
             box-shadow: 0 2px 8px rgba(0,0,0,0.15);
         }
-        #liveVideo { display: block; width: 100%; max-height: 62vh; background: #000; }
+        #liveVideo { display: block; width: 100%; max-height: 62vh; background: #000; cursor: pointer; }
         .live-bar {
             display: flex;
             align-items: center;
@@ -565,7 +565,8 @@
     <div id="tab-live" class="tab-page">
         <h2>▶ 实时预览</h2>
         <div class="live-player">
-            <video id="liveVideo" controls autoplay muted playsinline></video>
+            <!-- 直播流不用原生 controls，避免出现无意义的进度条 -->
+            <video id="liveVideo" autoplay muted playsinline></video>
         </div>
         <div class="live-bar">
             <span><span id="liveDot" class="live-dot"></span> <span id="liveState">等待码流…</span></span>
@@ -1816,6 +1817,20 @@
         if (started) setState(false, '缓冲中…');
     });
     retry.addEventListener('click', init);
+
+    // 直播画面不挂原生 controls（不带进度条），交互改用单击暂停/继续、双击全屏。
+    video.addEventListener('click', function () {
+        if (!started) return;
+        if (video.paused) video.play().catch(function () {});
+        else { video.pause(); setState(false, '已暂停（点击画面继续）'); }
+    });
+    video.addEventListener('dblclick', function () {
+        if (!document.fullscreenElement && !document.webkitFullscreenElement) {
+            (video.requestFullscreen || video.webkitRequestFullscreen || function () {}).call(video);
+        } else {
+            (document.exitFullscreen || document.webkitExitFullscreen || function () {}).call(document);
+        }
+    });
 
     // 每秒刷新“播放器内已缓冲的时长”，用于区分播放器缓冲与服务端/摄像机延迟。
     setInterval(function () {
