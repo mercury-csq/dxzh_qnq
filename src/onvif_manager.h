@@ -35,7 +35,7 @@ public:
      * @param rtsp_url 设备服务或媒体地址，输入/输出方向以具体操作为准。
      * @return 条件表达式 ensureContextLoaded() 的布尔结果。
      */
-    bool init(const char *user = "admin", const char *pass = "dx123456", const char *rtsp_url = nullptr);
+    bool init(const char *user = "admin", const char *pass = "abcd1234", const char *rtsp_url = nullptr);
     /**
      * @brief 释放资源（目前无操作）
      * @note 当前为空实现；不会主动清空缓存文件或关闭摄像机。

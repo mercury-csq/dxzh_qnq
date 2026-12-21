@@ -3,19 +3,30 @@
 <head>
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
-    <title>调试面板</title>
+    <title>设备管理</title>
     <style>
         * { box-sizing: border-box; margin: 0; padding: 0; }
+        html, body { height: 100%; }
         body {
             font-family: 'Segoe UI', Tahoma, sans-serif;
             background: #f0f2f5;
             color: #1a1a2e;
-            padding: 20px;
+            padding: 10px 12px;
+            display: flex;
+            flex-direction: column;
+            overflow: hidden;
         }
-        .container { max-width: 1200px; margin: 0 auto; }
-        h1 { text-align: center; margin-bottom: 20px; color: #0f4b8a; }
+        /* 不限制 1200px，面板铺满整个可视区域 */
+        .container {
+            flex: 1 1 auto;
+            min-height: 0;
+            width: 100%;
+            display: flex;
+            flex-direction: column;
+        }
 
         .tab-nav {
+            flex: none;
             display: flex;
             flex-wrap: wrap;
             gap: 6px;
@@ -23,7 +34,7 @@
             padding: 10px 16px;
             border-radius: 8px;
             box-shadow: 0 2px 4px rgba(0,0,0,0.08);
-            margin-bottom: 20px;
+            margin-bottom: 10px;
         }
         .tab-nav button {
             background: transparent;
@@ -42,17 +53,27 @@
             color: #fff;
         }
         .live-player {
+            flex: 1 1 auto;
+            min-height: 200px;
+            display: flex;
             background: #000;
             border-radius: 8px;
             overflow: hidden;
             box-shadow: 0 2px 8px rgba(0,0,0,0.15);
         }
-        #liveVideo { display: block; width: 100%; max-height: 62vh; background: #000; cursor: pointer; }
+        #liveVideo {
+            display: block;
+            width: 100%; height: 100%;
+            background: #000;
+            object-fit: contain;
+            cursor: pointer;
+        }
         .live-bar {
+            flex: none;
             display: flex;
             align-items: center;
             gap: 12px;
-            margin-top: 12px;
+            margin-top: 10px;
             font-size: 0.9rem;
             color: #445;
             flex-wrap: wrap;
@@ -63,7 +84,8 @@
         }
         .live-dot.on { background: #18a058; box-shadow: 0 0 6px #18a058; }
         .live-hint {
-            margin-top: 12px;
+            flex: none;
+            margin-top: 10px;
             padding: 12px 14px;
             background: #fff7e6;
             border: 1px solid #ffd591;
@@ -75,11 +97,25 @@
         .live-hint code { background: #fff1d6; padding: 1px 5px; border-radius: 3px; }
 
         /* ---------- 云台控制面板（深色，图标按钮风格） ---------- */
-        .live-stage { display: flex; gap: 14px; align-items: flex-start; flex-wrap: wrap; }
-        .live-main { flex: 1 1 480px; min-width: 300px; }
+        .live-stage {
+            display: flex;
+            gap: 12px;
+            align-items: stretch;
+            flex: 1 1 auto;
+            min-height: 0;
+        }
+        .live-main {
+            flex: 1 1 auto;
+            min-width: 0;
+            display: flex;
+            flex-direction: column;
+            min-height: 0;
+        }
         .ptz-panel {
             flex: 0 0 224px;
             width: 224px;
+            display: flex;
+            flex-direction: column;
             background: #232323;
             border: 1px solid #3a3a3a;
             border-radius: 6px;
@@ -98,6 +134,8 @@
         .ptz-sec { padding: 8px 10px; border-bottom: 1px solid #333333; }
         .ptz-sec:last-of-type { border-bottom: none; }
         .ptz-label { color: #8e8e8e; margin-bottom: 6px; }
+        /* 预置点区占满面板剩余高度，列表内部滚动 */
+        .ptz-sec.grow { flex: 1 1 auto; min-height: 0; display: flex; flex-direction: column; }
         .ptz-pad { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; }
         .ptz-row { display: grid; grid-template-columns: repeat(4, 1fr); gap: 4px; margin-top: 4px; }
         .ptz-key {
@@ -138,7 +176,7 @@
             background: #1b1b1b; border: 1px solid #3d3d3d; border-radius: 3px;
             color: #e6e6e6;
         }
-        .ptz-list { max-height: 170px; overflow-y: auto; }
+        .ptz-list { flex: 1 1 auto; min-height: 60px; overflow-y: auto; }
         .ptz-item {
             display: flex; align-items: center; justify-content: space-between;
             padding: 5px 6px; border-radius: 3px; color: #c8c8c8;
@@ -157,18 +195,28 @@
             color: #8e8e8e;
             line-height: 1.5;
         }
-        @media (max-width: 760px) {
+        @media (max-width: 900px) {
+            /* 窄屏：视频在上、云台在下，整页可滚动（选择器加 .tab-page 提高优先级，覆盖后面的 overflow:hidden） */
+            .live-stage { flex: 0 0 auto; flex-wrap: wrap; align-items: flex-start; }
+            .live-main { flex: 1 1 100%; }
+            .live-player { flex: none; height: 42vh; }
             .ptz-panel { flex: 1 1 100%; width: auto; }
+            .tab-page#tab-live.active { overflow-y: auto; }
         }
 
         .tab-page {
             display: none;
             background: #ffffff;
             border-radius: 8px;
-            padding: 20px;
+            padding: 14px 16px;
             box-shadow: 0 2px 8px rgba(0,0,0,0.06);
+            flex: 1 1 auto;
+            min-height: 0;
+            overflow: auto;
         }
         .tab-page.active { display: block; }
+        /* 实时预览页铺满剩余高度：视频自适应，不出现整页滚动 */
+        #tab-live.active { display: flex; flex-direction: column; overflow: hidden; }
         .tab-page h2 {
             font-size: 1.3rem;
             color: #0f4b8a;
@@ -463,7 +511,6 @@
 </head>
 <body>
 <div class="container">
-    <h1>🔧调试面板</h1>
     <div id="toast"></div>
 
     <nav class="tab-nav" id="tabNav">
@@ -698,7 +745,7 @@
                         <span class="ptz-val" id="ptzSpeedVal">4</span>
                     </div>
                 </div>
-                <div class="ptz-sec">
+                <div class="ptz-sec grow">
                     <div class="ptz-label">预置点</div>
                     <div class="ptz-list" id="ptzPresetList"></div>
                 </div>

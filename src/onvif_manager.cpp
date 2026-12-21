@@ -437,7 +437,7 @@ OnvifManager::OnvifManager() : context_loaded_(false), skip_rtsp_discovery_(fals
     memset(profile_token_, 0, sizeof(profile_token_));
     memset(rtsp_url_, 0, sizeof(rtsp_url_));
     strcpy(user_, "admin");
-    strcpy(pass_, "dx123456");
+    strcpy(pass_, "abcd1234");
 }
 
 /*

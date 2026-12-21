@@ -236,7 +236,7 @@ UDP 接收线程只负责校验和入队，分发线程负责业务回调；协�
 | 本地控制端口 | UDP `20010` | `main.cpp` 当前固定传入 `udp.initFromConfig(20010, ...)`，绑定 `iface_name` 对应地址 |
 | 设备编号 | `udp_online.conf` 的 `device_id`（默认 ASCII `DXCSQ1`） | 帧中 6 字节为 `44 58 43 53 51 31` |
 | 摄像机账号 | `rtsp_auth.conf` 中的 `user` | 文件不存在时默认为 `admin` |
-| 摄像机密码 | `rtsp_auth.conf` 中的 `pass` | 文件不存在时默认为 `dx123456` |
+| 摄像机密码 | `rtsp_auth.conf` 中的 `pass` | 文件不存在时默认为 `abcd1234` |
 | 本地 RTSP | `0.0.0.0:554/live0` | 输出编码固定为 H.264 |
 | RTSP 输入传输 | TCP | FFmpeg `rtsp_transport=tcp`，打开超时 5 秒 |
 | 模型 | `./data/model/yolov8.om` | 相对于程序启动目录 |
@@ -599,7 +599,7 @@ cd /path/to/onvif_demo
 
 ```text
 user=admin
-pass=dx123456
+pass=abcd1234
 ```
 
 修改配置后重新启动程序即可生效。`user` 和 `pass` 都必须存在且不能为空，单项最长 63 字节；配置无效时程序会报错退出。为确保配置始终生效，程序会替换 ONVIF 返回的 RTSP URL 中已有的认证字段，而不仅是在 URL 缺少账号时添加。

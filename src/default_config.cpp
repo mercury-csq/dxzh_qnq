@@ -123,7 +123,7 @@ std::string contents(File file, const UdpSettings &udp)
                    "sleep_duration 0\nonline_duration 5\nrestart_day 0\nrestart_hour 0\n"
                    "restart_minute 0\ncipher 1234\nhttps_ca_file -\nphoto_channel 1\nphoto_group_count 0\n";
         case File::RtspAuth:
-            return "user=admin\npass=dx123456\n";
+            return "user=admin\npass=abcd1234\n";
         case File::UdpOnline:
         {
             if (udp.target_ip.empty() || !udp.target_port)
