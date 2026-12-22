@@ -12,8 +12,10 @@
 #   action=light_on|light_off
 #   action=wiper_on|wiper_off
 #
-# 参数校验已生效，底层控制尚未接入，统一返回 status=pending，
-# 网页据此提示“接口未就绪”。补齐实现时只需替换文件末尾的 TODO 分支。
+# 本脚本只做参数校验和转发，实际动作由主程序 dxzh_qnq 执行：
+#   校验通过后把一行 "k=v&k=v" 写入本机 Unix domain socket
+#   （默认 /tmp/dxzh_qnq_ptz.sock），主程序回写一行 "status=xxx&message=yyy"，
+#   本脚本再转换成网页需要的 JSON。脚本不直连摄像机，避免自行维护 ONVIF 会话与巡航状态。
 
 QUERY_STRING=$(cat)
 action=$(echo "$QUERY_STRING" | sed -n 's/.*action=\([^&]*\).*/\1/p')
@@ -46,34 +48,77 @@ valid_no() {
     esac
 }
 
+# 输出网页需要的 JSON；message 中不含双引号与反斜杠。
+reply() {
+    printf '{"status":"%s","message":"%s"}' "$1" "$2"
+}
+
 case "$action" in
     move)
-        valid_dir "$dir" || { printf '{"status":"error","message":"方向参数非法"}'; exit 1; }
+        valid_dir "$dir" || { reply error "方向参数非法"; exit 1; }
         ;;
     zoom|focus|iris)
-        valid_io "$dir" || { printf '{"status":"error","message":"dir 只支持 in/out"}'; exit 1; }
+        valid_io "$dir" || { reply error "dir 只支持 in/out"; exit 1; }
         ;;
     stop)
         ;;
     preset_goto|preset_set|preset_del)
-        valid_no "$preset" || { printf '{"status":"error","message":"预置点编号需为 1~8"}'; exit 1; }
+        valid_no "$preset" || { reply error "预置点编号需为 1~8"; exit 1; }
         ;;
     cruise_start|cruise_stop|cruise_set|cruise_del)
-        valid_no "$cruise" || { printf '{"status":"error","message":"巡航路径编号需为 1~8"}'; exit 1; }
+        valid_no "$cruise" || { reply error "巡航路径编号需为 1~8"; exit 1; }
         ;;
     light_on|light_off|wiper_on|wiper_off)
         ;;
     *)
-        printf '{"status":"error","message":"未知动作"}'
+        reply error "未知动作"
         exit 1
         ;;
 esac
 
 # ------------------------------------------------------------
-# TODO: 实际控制待补充
-#   方案一：调用 ONVIF PTZ（ContinuousMove / Stop / GotoPreset）；
-#   方案二：向主程序控制通道下发指令（如 UDP 控制口或 /tmp 命令文件），
-#           由业务进程驱动电机。
-# 实现后此处返回 {"status":"success","message":"..."}。
+# 转发到主程序的本机 Unix domain socket
 # ------------------------------------------------------------
-printf '{"status":"pending","action":"%s","message":"云台控制接口已定义，底层控制待补充"}' "$action"
+PTZ_SOCKET="${PTZ_SOCKET:-/tmp/dxzh_qnq_ptz.sock}"
+
+REQUEST="action=$action"
+[ -n "$dir" ] && REQUEST="$REQUEST&dir=$dir"
+[ -n "$speed" ] && REQUEST="$REQUEST&speed=$speed"
+[ -n "$preset" ] && REQUEST="$REQUEST&preset=$preset"
+[ -n "$cruise" ] && REQUEST="$REQUEST&cruise=$cruise"
+
+# 主程序未运行（或异常退出）时 socket 文件不存在，直接给出明确提示。
+if [ ! -S "$PTZ_SOCKET" ]; then
+    reply error "云台服务未运行（缺少 $PTZ_SOCKET）"
+    exit 1
+fi
+
+# 优先使用随程序一起构建的 ptz_cli：板上 BusyBox 的 nc 多数版本不支持 -U
+# （Unix domain socket），ptz_cli 是同一套代码编译的小客户端，最稳妥。
+# 若未部署 ptz_cli，再依次尝试 nc -U 和 socat。
+RESPONSE=""
+PTZ_CLI="${PTZ_CLI:-$(dirname "$0")/ptz_cli}"
+if [ -x "$PTZ_CLI" ]; then
+    RESPONSE=$("$PTZ_CLI" "$REQUEST" 2>/dev/null)
+fi
+if [ -z "$RESPONSE" ] && command -v ptz_cli >/dev/null 2>&1; then
+    RESPONSE=$(ptz_cli "$REQUEST" 2>/dev/null)
+fi
+if [ -z "$RESPONSE" ] && command -v nc >/dev/null 2>&1; then
+    RESPONSE=$(printf '%s\n' "$REQUEST" | nc -U -w 3 "$PTZ_SOCKET" 2>/dev/null)
+fi
+if [ -z "$RESPONSE" ] && command -v socat >/dev/null 2>&1; then
+    RESPONSE=$(printf '%s\n' "$REQUEST" | socat -t 3 - UNIX-CONNECT:"$PTZ_SOCKET" 2>/dev/null)
+fi
+
+if [ -z "$RESPONSE" ]; then
+    reply error "云台服务无响应（socket 存在但连接失败）"
+    exit 1
+fi
+
+STATUS=$(printf '%s' "$RESPONSE" | sed -n 's/.*status=\([^&]*\).*/\1/p')
+MESSAGE=$(printf '%s' "$RESPONSE" | sed -n 's/.*message=\([^&]*\).*/\1/p' | tr -d '"')
+[ -z "$STATUS" ] && STATUS=error
+[ -z "$MESSAGE" ] && MESSAGE="无返回信息"
+
+reply "$STATUS" "$MESSAGE"

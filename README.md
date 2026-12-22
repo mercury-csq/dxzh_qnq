@@ -422,11 +422,12 @@ $HTTP["url"] =~ "^/hls/" {
 
 ```bash
 cp scripts/index.html         /www/html/index.html
-cp scripts/ptz.sh             /www/html/cgi-bin/ptz.sh  # 云台控制接口（底层待补充）
+cp scripts/ptz.sh             /www/html/cgi-bin/ptz.sh   # 云台接口（校验 + 转发）
+cp build/ptz_cli              /www/html/cgi-bin/ptz_cli  # 云台 socket 客户端（随程序编译）
 cp <下载的 mpegts.min.js>     /www/html/mpegts.min.js   # FLV 播放（低延迟）
 cp <下载的 hls.min.js>        /www/html/hls.min.js      # HLS 回退（可选）
 chmod 0644 /www/html/index.html /www/html/mpegts.min.js /www/html/hls.min.js
-chmod 0755 /www/html/cgi-bin/ptz.sh
+chmod 0755 /www/html/cgi-bin/ptz.sh /www/html/cgi-bin/ptz_cli
 ```
 
 两个播放库都不随仓库分发：
@@ -436,7 +437,17 @@ chmod 0755 /www/html/cgi-bin/ptz.sh
 
 访问 `http://<板子IP>/index.html`，点击顶部“▶ 实时预览”标签即可观看。播放器只在切到该标签页时按需加载脚本并拉流，切走立即停止（同时停发 HLS 心跳），右下角会显示当前使用的通道与缓冲时长。
 
-预览页右侧是深色“云台控制”面板：八方向键（按住转动、松开停止）、变倍/聚焦/光圈（同一排图标键）、1~8 速度滑杆、灯光/雨刷开关，以及“预置点 / 巡航路径”两个列表（预置点调用/设置；巡航路径启动/停止/设置/删除，各 8 条）。面板与视频流解耦，不拉流也能操作；所有动作统一 `POST /cgi-bin/ptz.sh`，参数与动作白名单见 [scripts/ptz.sh](scripts/ptz.sh)。当前接口只做校验并返回 `status=pending`，页面状态栏提示“接口未就绪”，底层云台控制（ONVIF PTZ 或主程序控制通道）待补充。
+预览页右侧是深色“云台控制”面板：八方向键（按住转动、松开停止）、变倍/聚焦/光圈（同一排图标键）、1~8 速度滑杆、灯光/雨刷开关，以及“预置点 / 巡航路径”两个列表（预置点调用/设置；巡航路径启动/停止/设置/删除，各 8 条）。面板与视频流解耦，不拉流也能操作。
+
+所有动作统一 `POST /cgi-bin/ptz.sh`。脚本只做参数白名单校验，然后把一行 `action=...&dir=...&speed=...` 写进主程序的本机 Unix domain socket（默认 `/tmp/dxzh_qnq_ptz.sock`，权限 `0666`，不占网络端口），主程序 `PtzControl` 解析后交给执行器，并回写一行 `status=xxx&message=yyy`，脚本再转成网页需要的 JSON：
+
+```text
+浏览器 → ptz.sh（校验） → ptz_cli → /tmp/dxzh_qnq_ptz.sock → dxzh_qnq(PtzControl) → 执行器
+```
+
+板上 BusyBox 的 `nc` 多数版本不支持 `-U`（Unix domain socket），因此随程序一起编译了小客户端 `ptz_cli`；`ptz.sh` 依次尝试 `ptz_cli`（同目录 → `PATH`）、`nc -U`、`socat`。socket 文件不存在说明主程序未运行，连接失败说明残留了失效 socket，脚本会给出对应提示。
+
+当前主程序侧只完成了通道与动作分发：未注册执行器时统一返回 `status=pending`，页面状态栏显示“接口未就绪”，实际云台转动/镜头/预置点/巡航/灯光雨刷动作待补充（在 `PtzControl::setCommandHandler()` 里接管即可，无需再改 CGI 和网页）。
 
 ### 注意事项
 

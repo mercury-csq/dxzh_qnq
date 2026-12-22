@@ -51,6 +51,7 @@
 #include "nanoradar_sdk_probe.h"
 #include "audio_alarm.h"
 #include "gpio_control.h"
+#include "ptz_control.h"
 #include "wifi_manager.h"
 #include "cellular_manager.h"
 
@@ -1541,6 +1542,12 @@ int main(int argc, char **argv)
         }
     }
 
+    // 云台控制本地通道：只监听本机 Unix domain socket（默认 /tmp/dxzh_qnq_ptz.sock），
+    // 由网页 CGI（ptz.sh）转发指令，不占用网络端口。启动失败只影响网页云台操作，
+    // 不影响视频链路、ONVIF 与主站通信，因此这里只告警不退出。
+    if (!PtzControl::getInstance().start())
+        fprintf(stderr, "[ptz] control socket unavailable; web PTZ commands will be rejected\n");
+
     fprintf(stderr, "[info] dxzh_qnq build=%s\n", TOOL_BUILD_TAG);
 
     // 启动 RTSP 服务器：
@@ -1632,6 +1639,8 @@ int main(int argc, char **argv)
         stop_local_rtsp_stream("application shutdown");
     video_pipeline.stopRtp();
     msg_handler.stopProtocol();
+    // 先停云台本地通道，避免 CGI 在退出过程中继续写入已释放的资源。
+    PtzControl::getInstance().stop();
     UdpComm::getInstance().close();
     wifi.stopMonitor();
     AudioAlarm::instance().stop();

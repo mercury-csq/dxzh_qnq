@@ -27,7 +27,7 @@ CPP_SRCS := main.cpp video_pipeline.cpp video_pipeline_internal.cpp video_pipeli
             wifi_manager.cpp cellular_manager.cpp onvif_manager.cpp \
             photo_manager.cpp udp_comm.cpp nanoradar_sdk_probe.cpp soapC.cpp dom.cpp \
             soapClient.cpp stdsoap2.cpp audio_alarm.cpp audio_broadcast.cpp default_config.cpp \
-            hls_writer.cpp flv_stream.cpp
+            hls_writer.cpp flv_stream.cpp ptz_control.cpp
 LOCAL_C_SRCS := wsseapi.c smdevp.c mecevp.c wsaapi.c struct_timeval.c
 ACL_OBJS := sample_common_svp_npu.onvif.o sample_common_svp_npu_model.onvif.o
 
@@ -113,7 +113,15 @@ LIBS += -ldl
 vpath %.cpp . src/
 vpath %.c . $(GSOAP_CUSTOM_DIR)
 
-all: $(BIN_DIR)/$(TARGET) $(NANORADAR_DEPLOY_LIBS) $(AUDIO_DEPLOY_LIBS)
+all: $(BIN_DIR)/$(TARGET) $(BIN_DIR)/ptz_cli $(NANORADAR_DEPLOY_LIBS) $(AUDIO_DEPLOY_LIBS)
+
+# 云台本地通道的 CGI 客户端：板上 BusyBox nc 通常不支持 -U（Unix domain socket），
+# 因此单独构建该小工具，由 scripts/ptz.sh 调用，不链接进主程序。
+$(BIN_DIR)/ptz_cli: $(OBJ_DIR)/ptz_cli.o | $(OBJ_DIR) $(BIN_DIR)
+	$(CXX) -o $@ $< -lpthread
+
+$(BIN_DIR):
+	@mkdir -p $(BIN_DIR)
 
 $(BIN_DIR)/$(TARGET): $(OBJ_FILES) | $(NANORADAR_DEPLOY_LIBS) $(AUDIO_DEPLOY_LIBS)
 	@mkdir -p $(BIN_DIR)
