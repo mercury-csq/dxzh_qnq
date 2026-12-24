@@ -1,6 +1,6 @@
 /**
  * @file default_config.cpp
- * @brief 集中管理五类默认配置，使用独立临时文件完成写入和空文件修复。
+ * @brief 集中管理四类默认配置，使用独立临时文件完成写入和空文件修复。
  */
 #include "default_config.h"
 
@@ -105,7 +105,6 @@ const char *path(File file)
         case File::Device: return "./device.conf";
         case File::RtspAuth: return "./rtsp_auth.conf";
         case File::UdpOnline: return "./udp_online.conf";
-        case File::Nanoradar: return "/opt/sample/svp/SPC865_config.json";
     }
     return "";
 }
@@ -133,78 +132,6 @@ std::string contents(File file, const UdpSettings &udp)
                    << "\niface_name=" << udp.iface_name << "\ndevice_id=" << udp.device_id << "\n";
             return result.str();
         }
-        case File::Nanoradar:
-            return R"JSON({
-    "version": 3,
-    "radarInstallParam": {
-        "yawAngle": 171,
-        "pitchAngle": 3.36,
-        "rollAngle": 1.53,
-        "xOffset": 0,
-        "yOffset": 0,
-        "zOffset": 22.9
-    },
-    "cameraInstallParam": {
-        "yawAngle": 171,
-        "pitchAngle": 3.36,
-        "rollAngle": 1.53,
-        "xPosition": 0,
-        "yPosition": 0,
-        "zPosition": 24.5
-    },
-    "insulatorParam": [
-        {
-            "label": "Left",
-            "xOffset": -4.89804692960854,
-            "zOffset": 20.818000793457
-        },
-        {
-            "label": "Right",
-            "xOffset": 10.936157505567,
-            "zOffset": 19.778999328613
-        }
-    ],
-    "curveParam": [
-        {
-            "label": "Left",
-            "heightDiff": 13.51900100708,
-            "length": 414.974137936631,
-            "model": "Unknown",
-            "catenaryA": 2000.0
-        },
-        {
-            "label": "Right",
-            "heightDiff": 12.578998565674,
-            "length": 420.688201046809,
-            "model": "Unknown",
-            "catenaryA": 2000.0
-        }
-    ],
-    "towerParam": {
-        "distance": 420.688201046809
-    },
-    "groundPlaneParam": {
-        "pitchAngle": 0
-    },
-    "cameraParam": {
-        "pixelLength": 2592,
-        "pixelWidth": 1944,
-        "f_x": 2081.5,
-        "f_y": 2080.9,
-        "C_x": 1270.9,
-        "C_y": 953.1613,
-        "k_1": 0,
-        "k_2": 0,
-        "k_3": 0,
-        "p_1": 0,
-        "p_2": 0,
-        "ResLength": 0,
-        "ResWidth": 0
-    },
-    "sdkParam": {
-        "virtualPort": "/dev/ttyAMA4"
-    }
-})JSON";
     }
     return std::string();
 }

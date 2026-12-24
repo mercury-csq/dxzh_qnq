@@ -59,9 +59,9 @@ public:
      */
     int capture_item(AVFrame *frame, PhotoItem &item, bool save_local = true);
 
-    // 将当前帧转换为二进制 PPM(P6)，用于雷视 SDK 图像输入。
+    // 将当前帧转换为二进制 PPM(P6)，供外部组件直接读取。
     /**
-     * @brief 将当前帧转换为二进制 PPM(P6)，用于雷视 SDK 图像输入。
+     * @brief 将当前帧转换为二进制 PPM(P6)，供外部组件直接读取。
      * @param frame 视频帧；像素格式、尺寸及可写性须满足当前处理阶段要求。
      * @param file_name 文件名、升级包名或 ZIP 条目名，不应包含未授权的路径成分。
      * @param output_path 输出最终生成的图像文件路径。

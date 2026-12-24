@@ -622,13 +622,6 @@ void draw_device_status_watermark(AVFrame *frame, const MessageHandler &message_
  */
 void yolov8_draw_cached_rects(AVFrame *frame);
 
-// 绘制融合后的检测结果、状态信息或其他业务叠加层。
-/**
- * @brief 绘制融合后的检测结果、状态信息或其他业务叠加层。
- * @param frame 视频帧；像素格式、尺寸及可写性须满足当前处理阶段要求。
- */
-void draw_fusion_overlay_results(AVFrame *frame);
-
 // 根据 AI 检测结果触发抓拍、告警或相关业务处理。
 /**
  * @brief 根据 AI 检测结果触发抓拍、告警或相关业务处理。

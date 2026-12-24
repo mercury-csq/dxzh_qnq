@@ -45,8 +45,6 @@ struct VideoPipelineHooks
     std::function<VideoPhotoRequest()> get_photo_request;
     /// 抓拍请求被处理后清除请求状态，避免同一请求重复执行。
     std::function<void()> clear_photo_request;
-    /// 判断当前帧是否已经绘制雷达/AI 融合叠加结果。
-    std::function<bool()> fusion_overlay_drawn_on_current_frame;
 };
 
 // 管理一条 RTSP 拉流、解码、AI 处理、编码和 RTP 推流链路。

@@ -12,7 +12,7 @@ printf "\r\n"
 
 # 安全限制：只允许操作指定目录下的文件
 BASE_DIR="/opt/sample/svp"
-ALLOWED_FILES="device.conf rtsp_auth.conf udp_online.conf SPC865_config.json alarm.conf"
+ALLOWED_FILES="device.conf rtsp_auth.conf udp_online.conf alarm.conf"
 
 # 检查文件名是否合法
 is_allowed() {

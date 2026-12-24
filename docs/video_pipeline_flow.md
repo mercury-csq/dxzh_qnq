@@ -15,7 +15,7 @@ flowchart LR
     VPSS -->|mmap_cached + flush| FRAME[AVFrame NV21<br/>零拷贝借用]
     FRAME --> AI[YOLO 推理线程<br/>按帧步长抽帧]
     AI --> DRAW[框缓存]
-    DRAW --> FRAME2[当前帧叠加<br/>AI 框/水印/雷达]
+    DRAW --> FRAME2[当前帧叠加<br/>AI 框/水印/抓拍]
     FRAME2 --> PHOTO[PhotoManager<br/>JPEG 抓拍]
     FRAME2 --> VENC[MPP VENC]
     VENC -->|venc_get_stream 组 AU| OUT{码流分发}
@@ -76,8 +76,8 @@ sequenceDiagram
 
 | 步骤 | 位置 |
 |---|---|
-| 构造管线与 hooks | `src/main.cpp` L1490-L1508 |
-| RTP 配置 | `src/main.cpp` L1517 |
+| 构造管线与 hooks | `src/main.cpp` L1250-L1265 |
+| RTP 配置 | `src/main.cpp` L1274 |
 | RTSP 建链 | `src/video_pipeline.cpp` L242-L258 |
 | 硬件初始化 | `src/video_pipeline_internal.cpp` L904-L953 |
 | 推理线程 | `src/video_pipeline_internal.cpp` L1052-L1082 |
@@ -112,7 +112,7 @@ sequenceDiagram
             LOOP->>AI: 提交 pending_frame（双缓冲）
             AI->>AI: ACL 推理 + postprocess_and_draw
         end
-        LOOP->>LOOP: 画缓存框 / 水印 / 雷达融合
+        LOOP->>LOOP: 画缓存框 / 水印 / AI 抓拍
         opt 周期或请求抓拍
             LOOP->>PH: capture(dec_frame) → JPEG
             PH-->>LOOP: PhotoItem
@@ -173,12 +173,11 @@ sequenceDiagram
 
 ### 4.5 叠加与抓拍
 
-叠加顺序（`src/video_pipeline.cpp` L338-L343）：
+叠加顺序（`src/video_pipeline.cpp` L346-L348）：
 
 1. `yolov8_draw_cached_rects`：上一轮 AI 框；
 2. `draw_device_status_watermark`：4G 信号、电量等 OSD；
-3. `handle_ai_detection_capture`：3/5 命中确认 → 雷达融合 → JPEG 抓拍 → A7H 告警；
-4. `draw_fusion_overlay_results`：雷达测距/坐标文字（若本轮抓拍已融合则跳过）。
+3. `handle_ai_detection_capture`：3/5 命中确认 → JPEG 抓拍 → A7H 告警。
 
 抓拍两种触发：
 
@@ -276,7 +275,6 @@ JPEG 编码使用 FFmpeg **MJPEG** 编码器：`sws_scale` 转 YUV420P → `avco
 | VENC 发送失败 | `VENC push failed ret=` | 计数，前 5 次和每 100 次打印 |
 | RTP 队列溢出 | `rtp_queue_overflow_count` | 清空队列、等 IDR |
 | TCP 对端不读 | 发送零进展 | 标记背压、停发 P 帧、必要时重建连接 |
-| 雷达旧数据 | 超过 3s 快照不变 | 跳过融合，退化为纯 AI 抓拍 |
 
 ---
 
@@ -318,7 +316,7 @@ flowchart TD
 |---|---|---|
 | `fps` | 实际处理帧率 | 明显低于源码率 → 编码/网络阻塞 |
 | `decode` | 解封装 + 送 VDEC 耗时 | 持续升高 → 队列积压 |
-| `business` | 叠加/抓拍/业务耗时 | 尖峰 → JPEG 或雷达融合慢 |
+| `business` | 叠加/抓拍/业务耗时 | 尖峰 → JPEG 抓拍慢 |
 | `encode` | VENC 发送+取流耗时 | 接近 100ms → 编码器背压 |
 | `rtsp_queue` | 待解码包数 | 长期接近 512 → 解码跟不上 |
 | `venc_pending` | 在途 VB 数 | 频繁为 2 → 丢帧 |
@@ -327,5 +325,4 @@ flowchart TD
 常用辅助日志：
 
 - `[mpp-dec] status ...`：VDEC 收流/解码/错误计数；
-- `[RTP] first IDR ready ... ms after TCP connected`：TCP 建链后首帧时延；
-- `[NanoradarSDK] radar targets unchanged for ... ms`：雷达数据过期。
+- `[RTP] first IDR ready ... ms after TCP connected`：TCP 建链后首帧时延。

@@ -37,7 +37,7 @@ make -j4 SDK_ROOT=/path/to/Hi3519DV500_SDK_V2.0.2.0_MPP_Sample
 
 ```text
 build/dxzh_qnq       # 主程序
-build/lib/             # Nanoradar、音频等运行时依赖
+build/lib/             # 音频等运行时依赖
 ```
 
 构建阶段只能证明交叉编译和链接完成；模型、HZK16 字库、摄像机网络、GPIO、串口、MPP/NPU 驱动和目标板权限仍需在设备上验证。
@@ -57,7 +57,6 @@ cd /opt/sample/svp
 2. `HZK16`：中文水印所需的 GB2312 16x16 字库。
 3. `rtsp_auth.conf`：摄像机账号和密码；不存在时程序会创建默认文件，生产环境应立即修改。
 4. `udp_online.conf`：主站地址、端口、通信网卡和设备编号；不存在时程序会按默认值创建。
-5. `/opt/sample/svp/SPC865_config.json`：现场标定后的雷达配置；不存在时 Nanoradar 适配层会生成默认模板，但不能替代现场标定。
 
 程序退出使用 `SIGINT` 或 `SIGTERM`。不要从标准输入等待退出，也不要同时手动启动第二个 `dxzh_qnq` 实例；使用 supervisor 时应通过 [scripts/S99dxzh_qnq](scripts/S99dxzh_qnq) 或 Web CGI 控制生命周期。
 
@@ -221,7 +220,6 @@ UDP 接收线程只负责校验和入队，分发线程负责业务回调；协�
 | `src/photo_manager.cpp` | AVFrame 转 JPEG、本地照片管理和内存队列 |
 | `src/gpio_control.cpp`、`src/gpio_control.h` | 通用 GPIO 电平控制：有效电平转换、状态缓存和错误日志；导出和输出方向由自启脚本配置 |
 | `src/audio_alarm.cpp`、`src/audio_alarm.h` | 目标检测后的 AAC/MP3 音频告警、20 分钟次数限制、ADEC/AO 播放链路和音频重载 |
-| `src/nanoradar_sdk_probe.cpp` | Nanoradar SDK 适配层：启动自检、融合配置、懒启动、融合调用及退出停止 |
 | `soapC.cpp`、`soapClient.cpp`、`stdsoap2.cpp` 等 | gSOAP 生成代码及 WS-Security/WS-Addressing 支持 |
 | `Makefile` | AArch64 交叉编译规则及 SDK、FFmpeg、OpenSSL、gSOAP 依赖配置 |
 
@@ -253,7 +251,6 @@ UDP 接收线程只负责校验和入队，分发线程负责业务回调；协�
 | 自动识别抓拍冷却 | 1 分钟无检测框 | 由 `AI_CAPTURE_COOLDOWN_NO_DETECTION_MS` 控制；检测框持续存在时只抓拍一次 |
 | 音频告警文件 | `/opt/sample/svp/data/audio/alarm_audio.aac` 或 `.mp3` | 固定目录和文件基名，不读取环境变量；板卡只保留一个活动文件，启动时按唯一后缀选择格式 |
 | 音频告警频率 | 20 分钟最多 10 次 | 检测到目标后异步播报；连续检测期间只触发一次，连续 60 秒无目标后允许再次触发 |
-| 雷视视觉输入 | PPM(P6) | 自动抓拍先生成 `ai_capture_input.ppm`；仅在获取到实时雷达目标后接受 SDK 融合结果，并将 SDK 输出 PPM（包含线条/标记）转换回 JPEG 后按 84H/85H 上传 |
 | 智能分析告警 | A7H/AAH | 自动识别抓拍启动 84H 图片上传后同步上报；兼容主站以 A7H 返回的 9 字节应答；未收到匹配应答时每 3 秒重发，最多 5 次，并在 JPEG 同目录保存 `.a7h` 告警数据域 |
 
 ### 音频告警播报
@@ -464,29 +461,8 @@ chmod 0755 /www/html/cgi-bin/ptz.sh /www/html/cgi-bin/ptz_cli
 - Hi3519DV500 SDK V2.0.2.0 MPP Sample。
 - `aarch64-linux-gnu-gcc` 和 `aarch64-linux-gnu-g++` 交叉编译器。
 - 项目 `3rdparty/` 中的 AArch64 FFmpeg、OpenSSL、zlib、gSOAP 和 RTSP 静态库。
-- 项目 `3rdparty/nanoradar/` 中的 Nanoradar SDK 头文件及 AArch64 动态库。
 - SDK 中的 MPP、ISP、SVP ACL、protobuf-c 等 HiSilicon 静态库。
 - C++11、pthread 和 Linux socket/termios 接口。
-
-自动识别抓拍默认生成 JPEG 上传文件和 PPM 雷视输入文件。每次融合前，程序通过 `sdk.getRadarTargets()` 从 SDK 的实时串口数据缓存读取原始雷达目标，再调用带 `RadarTarget` 列表的融合接口。雷视融合始终开启：
-
-```bash
-make clean
-make -j4
-```
-
-雷达参数固定从 `/opt/sample/svp/SPC865_config.json` 加载，请在目标板上手动放置经现场标定的配置文件。配置中的 `virtualPort` 是板卡连接雷达的真实串口（例如 `/dev/ttyAMA4`），必须与 4G 采集串口 `/dev/ttyUSB0` 不同。程序会在首次需要融合时通过 `nanoradar_sdk_probe` 适配层启动雷达服务，并在退出时停止；SDK 单例、配置和融合调用均集中在该模块中。
-
-板卡串口未支持 RS485 自动收发方向时，可启用 `nanoradar_sdk_probe` 内置的串口代理。代理让 SDK 使用伪终端，程序负责在写入真实串口前后控制收发方向。方向控制参数集中定义在 `src/nanoradar_sdk_probe.cpp` 文件顶部：
-
-```cpp
-#define NANORADAR_RS485_GPIO_ENABLE 1       // 已启用 RS485 收发方向控制
-#define NANORADAR_RS485_GPIO_NUMBER (73)    // RS485_DE/RE 方向脚的 Linux GPIO 编号
-#define NANORADAR_RS485_GPIO_ACTIVE_HIGH 0  // 1：高电平发送；0：低电平发送
-#define NANORADAR_RS485_TURNAROUND_US 0     // 发送完成后保持发送态的微秒数
-```
-
-当前代理已按 GPIO73 启用。GPIO58、GPIO70、GPIO72 和 GPIO73 必须在自启脚本中完成导出并配置为输出；程序只写 `/sys/class/gpio/gpioN/value`，不会修改 GPIO 的导出和方向配置。GPIO77 不再由程序控制。进程需要具备写 GPIO 电平和读写串口的权限。代理固定使用 115200、8N1、无流控，并在 `tcdrain()` 确认发送完毕后切回接收态。若 GPIO 或串口初始化失败，本次融合会被禁用并记录明确错误，不会影响视频和协议线程。
 
 报警灯使用 GPIO72，低电平打开，检测到 AI 目标时点亮，连续无检测框达到 1 分钟后关闭。GPIO70 为音频供电开关（低电平打开），完整控制函数已写入 `src/main.cpp`，但启动、报警、无目标和退出四个调用点当前均保留为注释；需要启用时取消对应 `set_audio_power(...)` 调用的注释即可，音频播放逻辑保持不变。
 
@@ -525,12 +501,12 @@ make -j4
 
 ```text
 build/dxzh_qnq
-build/lib/libnanoradar_sdk.so
-build/lib/libspc865_mergec.so
-build/lib/libminizip.so.1
+build/lib/libmp3_enc.so
+build/lib/libmp3_lame.so
+build/lib/libsecurec.so
 ```
 
-这些文件均为 AArch64 目标文件，不能直接在普通 x86_64 主机运行。构建时会从 `3rdparty/nanoradar/lib/` 自动复制 Nanoradar SDK 及其依赖到 `build/lib/`；`make clean` 会删除 `obj/` 和 `build/`。
+这些文件均为 AArch64 目标文件，不能直接在普通 x86_64 主机运行。构建时会从 SDK 的 `lib/hisilicon/` 自动复制音频动态库到 `build/lib/`；`make clean` 会删除 `obj/` 和 `build/`。
 
 ## 目标机部署
 
@@ -556,9 +532,9 @@ onvif_demo/
 │   ├── libswscale.so.7
 │   ├── libssl.so.1.1
 │   ├── libcrypto.so.1.1
-│   ├── libnanoradar_sdk.so
-│   ├── libspc865_mergec.so
-│   └── libminizip.so.1
+│   ├── libmp3_enc.so
+│   ├── libmp3_lame.so
+│   └── libsecurec.so
 └── device.conf                 # 首次启动后自动生成
 ```
 
@@ -583,18 +559,17 @@ cd /path/to/onvif_demo
 
 程序当前忽略 `argc/argv`，不接受命令行参数。启动顺序如下：
 
-1. 创建 Nanoradar SDK 单例，调用环境参数接口并回读校验；动态库或接口异常时立即退出。
-2. 从当前工作目录加载 `./rtsp_auth.conf`；文件不存在时创建默认配置。
-3. 使用配置中的账号密码初始化 `OnvifManager`，并用于 RTSP URL 认证。
-4. 优先读取 `/tmp/onvif_device_context.cache`；缓存不存在时，从 `eth0` 执行 WS-Discovery。
-5. 获取媒体 Profile 和 RTSP URL，失败时尝试海康路径 `/Streaming/Channels/101`。
-6. 在 `iface_name:20010` 启动 UDP 接收和分发线程，确认回调全部注册后向初始主站发送 `00H` 开机联络包；收到合法帧后切换到实际来源地址。
-7. WiFi 成功后启动本地 RTSP 服务 `0.0.0.0:554/live0`；WiFi 启动失败时跳过本地 RTSP，其他处理继续。
-8. 初始化照片目录、HZK16 字库和 `/dev/ttyUSB0` 信号采集线程。
-9. 拉取摄像机 RTSP，初始化 MPP VDEC/VPSS/VENC 和 YOLOv8。
-10. 检测框绘制完成后自动抓拍：先生成 PPM 作为雷视 SDK 视觉输入；只有获取到实时雷达目标且融合成功时，才将 SDK 输出 PPM（包括 SDK 线条/标记）转换回当前帧，再编码 JPEG 并上传；后续视频帧显示最近一次成功融合结果。
-11. 循环执行解码、异步推理、叠加绘制、手动/周期拍照、H.264 编码及输出。
-12. 收到 `SIGINT`、`SIGTERM` 后停止线程并释放资源。
+1. 从当前工作目录加载 `./rtsp_auth.conf`；文件不存在时创建默认配置。
+2. 使用配置中的账号密码初始化 `OnvifManager`，并用于 RTSP URL 认证。
+3. 优先读取 `/tmp/onvif_device_context.cache`；缓存不存在时，从 `eth0` 执行 WS-Discovery。
+4. 获取媒体 Profile 和 RTSP URL，失败时尝试海康路径 `/Streaming/Channels/101`。
+5. 在 `iface_name:20010` 启动 UDP 接收和分发线程，确认回调全部注册后向初始主站发送 `00H` 开机联络包；收到合法帧后切换到实际来源地址。
+6. WiFi 成功后启动本地 RTSP 服务 `0.0.0.0:554/live0`；WiFi 启动失败时跳过本地 RTSP，其他处理继续。
+7. 初始化照片目录、HZK16 字库和 `/dev/ttyUSB0` 信号采集线程。
+8. 拉取摄像机 RTSP，初始化 MPP VDEC/VPSS/VENC 和 YOLOv8。
+9. 检测框绘制完成后自动抓拍：在报警确认与冷却窗口内编码 JPEG，按 84H/85H 上传并同步上报 A7H 智能分析告警。
+10. 循环执行解码、异步推理、叠加绘制、手动/周期拍照、H.264 编码及输出。
+11. 收到 `SIGINT`、`SIGTERM` 后停止线程并释放资源。
 
 首次成功发现后会生成：
 
@@ -1011,8 +986,8 @@ YUV 文字填充按行写 Y、按色度块写 UV。VPSS CPU 图像和 VENC 输�
 用主循环 FPS 代替。缓存同步及通道属性设置失败会保留 SDK 返回码。
 
 - `[video]` 每 5 秒打印实际处理 FPS、解码/业务/编码平均及最大耗时（ms）、
-  RTSP 队列深度、丢包累计、VENC 在途数。业务耗时包含 AI 叠加、融合与 JPEG
-  抓拍；较大的 business 最大值可以识别抓拍/融合引发的偶发停顿。
+  RTSP 队列深度、丢包累计、VENC 在途数。业务耗时包含 AI 叠加与 JPEG
+  抓拍；较大的 business 最大值可以识别抓拍引发的偶发停顿。
 - `[audio-output]` 打印 `/dev/acodec` 采样时钟和 DAC 配置、AO 音量与功放 GPIO
   状态；ADEC/AO 队列每 5 秒采样一次，提交失败保留 SDK 返回码。
 - `[A2H]` 打印 TCP/UDP 建链、7 字节身份发送、封装模式及首个有效 RTP。
@@ -1061,11 +1036,10 @@ UDP 原有的无效配置回退和缺失字段补齐仍按原流程保存，但�
 | 设备 | `./device.conf` | `0644` |
 | RTSP 认证 | `./rtsp_auth.conf` | `0600` |
 | UDP 上线 | `./udp_online.conf` | `0644` |
-| 雷达 SDK | `/opt/sample/svp/SPC865_config.json` | `0644` |
 
 相对路径仍以程序工作目录为准；父目录须已存在，已有普通文件修复或保存时保留
 其访问权限。UDP 默认地址、端口、网卡和终端编号仍使用启动参数，不在统一模块
-中另行固化。RTSP 默认凭据与雷达 JSON 参数保持原值。
+中另行固化。RTSP 默认凭据保持原值。
 
 独立配置回归测试不访问实际部署路径或设备硬件：
 

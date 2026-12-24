@@ -656,15 +656,6 @@
                 音量范围为 -121 至 6 dB；报警次数按滚动时间窗口限制，目标消失达到解锁时间后允许再次播报。保存后立即应用，音频文件仍通过 alarm_audio.zip 更新。
             </div>
         </div>
-
-        <div class="config-section">
-            <h3>📄 SPC865_config.json</h3>
-            <div id="spc865Fields" class="config-fields"></div>
-            <div class="config-actions">
-                <button class="btn success" onclick="saveConfig('SPC865_config.json')">💾 保存 SPC865_config.json</button>
-                <button class="btn" onclick="loadConfig('SPC865_config.json')">🔄 重新加载</button>
-            </div>
-        </div>
     </div>
 
     <div id="tab-logs" class="tab-page">
@@ -1364,8 +1355,7 @@
             'device.conf': { containerId: 'deviceFields', format: 'conf' },
             'rtsp_auth.conf': { containerId: 'rtspAuthFields', format: 'conf' },
             'udp_online.conf': { containerId: 'udpOnlineFields', format: 'conf' },
-            'alarm.conf': { containerId: 'alarmFields', format: 'conf' },
-            'SPC865_config.json': { containerId: 'spc865Fields', format: 'json' }
+            'alarm.conf': { containerId: 'alarmFields', format: 'conf' }
         },
         documents: {},
 
@@ -1821,7 +1811,6 @@
         config.load('rtsp_auth.conf');
         config.load('device.conf');
         config.load('alarm.conf');
-        config.load('SPC865_config.json');
         onvif.status();
         refreshOnvifUpgradeStatus();
         modules.logs.init();

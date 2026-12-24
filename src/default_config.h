@@ -11,7 +11,7 @@
 
 namespace default_config {
 /** @brief 由统一模块负责生成的配置文件类型。 */
-enum class File { Alarm, Device, RtspAuth, UdpOnline, Nanoradar };
+enum class File { Alarm, Device, RtspAuth, UdpOnline };
 
 /** @brief 由设备启动参数提供的 UDP 默认值，避免固化部署网络信息。 */
 struct UdpSettings

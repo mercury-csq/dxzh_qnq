@@ -346,9 +346,6 @@ int VideoPipeline::run(const char *rtsp_url)
             yolov8_draw_cached_rects(dec_frame);
             draw_device_status_watermark(dec_frame, msg_handler);
             handle_ai_detection_capture(dec_frame, msg_handler);
-            if (!state.hooks.fusion_overlay_drawn_on_current_frame ||
-                !state.hooks.fusion_overlay_drawn_on_current_frame())
-                draw_fusion_overlay_results(dec_frame);
 
             const int photo_interval_ms = state.hooks.get_photo_interval_ms ?
                                               state.hooks.get_photo_interval_ms() : 0;

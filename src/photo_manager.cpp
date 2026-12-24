@@ -306,9 +306,9 @@ int PhotoManager::capture_item(AVFrame *frame, PhotoItem &item, bool save_local)
     return 0;
 }
 
-// 将当前帧保存成 PPM/P6 图像，通常供雷视 SDK 或其他外部组件直接读取。
+// 将当前帧保存成 PPM/P6 图像，通常供外部组件直接读取。
 /*
- * @brief 将当前帧转换为二进制 PPM(P6)，用于雷视 SDK 图像输入。
+ * @brief 将当前帧转换为二进制 PPM(P6)，供外部组件直接读取。
  * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
  */
 bool PhotoManager::save_frame_to_ppm(AVFrame *frame, const std::string &file_name,

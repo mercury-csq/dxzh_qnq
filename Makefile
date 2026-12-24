@@ -20,12 +20,11 @@ GSOAP_DIR   := $(THIRD_PARTY)/gsoap
 FFMPEG_DIR  := $(THIRD_PARTY)/ffmpeg
 RTSP_DIR    := $(THIRD_PARTY)/rtsp
 CURL_DIR    := $(THIRD_PARTY)/curl
-NANORADAR_DIR := $(THIRD_PARTY)/nanoradar
 GSOAP_CUSTOM_DIR := $(GSOAP_DIR)/share/gsoap/custom
 
 CPP_SRCS := main.cpp video_pipeline.cpp video_pipeline_internal.cpp video_pipeline_rtp.cpp video_pipeline_yolo.cpp message_handler.cpp file_processor.cpp ads1115_reader.cpp gpio_control.cpp network_utils.cpp \
             wifi_manager.cpp cellular_manager.cpp onvif_manager.cpp \
-            photo_manager.cpp udp_comm.cpp nanoradar_sdk_probe.cpp soapC.cpp dom.cpp \
+            photo_manager.cpp udp_comm.cpp soapC.cpp dom.cpp \
             soapClient.cpp stdsoap2.cpp audio_alarm.cpp audio_broadcast.cpp default_config.cpp \
             hls_writer.cpp flv_stream.cpp ptz_control.cpp
 LOCAL_C_SRCS := wsseapi.c smdevp.c mecevp.c wsaapi.c struct_timeval.c
@@ -44,7 +43,6 @@ COMMON_DEFS += -DOT_ACODEC_TYPE_INNER
 
 COMMON_INCS := -I$(GSOAP_DIR)/include -I$(OPENSSL_DIR)/include \
                -I$(ZLIB_DIR)/include -I$(FFMPEG_DIR)/include -I$(CURL_DIR)/include \
-               -I$(NANORADAR_DIR)/include \
                -I$(SDK_ROOT)/include/3rdparty \
                -I$(SDK_ROOT)/src/svp/common -I$(SDK_ROOT)/src/common \
                -I$(SDK_ROOT)/include/hisilicon \
@@ -63,19 +61,16 @@ $(MEDIA_OBJS): CXXFLAGS += -O2 -g
 $(MEDIA_OBJS): Makefile
 
 LDFLAGS := -L$(OPENSSL_DIR)/lib -L$(ZLIB_DIR)/lib -L$(FFMPEG_DIR)/lib \
-           -L$(NANORADAR_DIR)/lib -L$(SDK_ROOT)/lib/hisilicon \
-           -Wl,-rpath-link,$(NANORADAR_DIR)/lib -Wl,-rpath-link,$(SDK_ROOT)/lib/hisilicon \
+           -L$(SDK_ROOT)/lib/hisilicon \
+           -Wl,-rpath-link,$(SDK_ROOT)/lib/hisilicon \
            -Wl,-rpath,'$$ORIGIN/lib'
 RTSP_LIB := $(RTSP_DIR)/libxoprtsp.a
 CURL_LIB := $(CURL_DIR)/lib/libcurl.a
-NANORADAR_LIB_NAMES := libnanoradar_sdk.so libspc865_mergec.so libminizip.so.1
-NANORADAR_DEPLOY_LIBS := $(addprefix $(BIN_DIR)/lib/,$(NANORADAR_LIB_NAMES))
 AUDIO_LIB_NAMES := libmp3_enc.so libmp3_lame.so libsecurec.so
 AUDIO_DEPLOY_LIBS := $(addprefix $(BIN_DIR)/lib/,$(AUDIO_LIB_NAMES))
 
 LIBS := -lssl -lcrypto -lz -lavformat -lavcodec -lavutil -lswresample -lswscale
 LIBS += $(CURL_LIB)
-LIBS += -lnanoradar_sdk -lspc865_mergec -l:libminizip.so.1
 LIBS += -lpthread -lm
 LIBS += $(SDK_ROOT)/lib/hisilicon/libss_mpi_audio.a
 LIBS += $(SDK_ROOT)/lib/hisilicon/libvoice_engine.a
@@ -113,7 +108,7 @@ LIBS += -ldl
 vpath %.cpp . src/
 vpath %.c . $(GSOAP_CUSTOM_DIR)
 
-all: $(BIN_DIR)/$(TARGET) $(BIN_DIR)/ptz_cli $(NANORADAR_DEPLOY_LIBS) $(AUDIO_DEPLOY_LIBS)
+all: $(BIN_DIR)/$(TARGET) $(BIN_DIR)/ptz_cli $(AUDIO_DEPLOY_LIBS)
 
 # 云台本地通道的 CGI 客户端：板上 BusyBox nc 通常不支持 -U（Unix domain socket），
 # 因此单独构建该小工具，由 scripts/ptz.sh 调用，不链接进主程序。
@@ -123,13 +118,9 @@ $(BIN_DIR)/ptz_cli: $(OBJ_DIR)/ptz_cli.o | $(OBJ_DIR) $(BIN_DIR)
 $(BIN_DIR):
 	@mkdir -p $(BIN_DIR)
 
-$(BIN_DIR)/$(TARGET): $(OBJ_FILES) | $(NANORADAR_DEPLOY_LIBS) $(AUDIO_DEPLOY_LIBS)
+$(BIN_DIR)/$(TARGET): $(OBJ_FILES) | $(AUDIO_DEPLOY_LIBS)
 	@mkdir -p $(BIN_DIR)
 	$(CXX) -o $@ $^ $(RTSP_LIB) $(LDFLAGS) -Wl,--start-group $(LIBS) -Wl,--end-group
-
-$(BIN_DIR)/lib/%: $(NANORADAR_DIR)/lib/%
-	@mkdir -p $(BIN_DIR)/lib
-	cp -f $< $@
 
 $(BIN_DIR)/lib/libmp3_enc.so: $(SDK_ROOT)/lib/hisilicon/libmp3_enc.so
 	@mkdir -p $(BIN_DIR)/lib

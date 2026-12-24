@@ -1,6 +1,6 @@
 /**
  * @file main.cpp
- * @brief 终端程序入口、硬件平台适配、AI 告警与雷视融合叠加。
+ * @brief 终端程序入口、硬件平台适配、AI 告警与检测结果叠加。
  * @details 实现接口的边界校验、状态转换与失败清理；函数体注释说明关键处理阶段。
  */
 
@@ -48,7 +48,6 @@
 #include "file_processor.h"
 #include "photo_manager.h"
 #include "onvif_manager.h"
-#include "nanoradar_sdk_probe.h"
 #include "audio_alarm.h"
 #include "gpio_control.h"
 #include "ptz_control.h"
@@ -90,7 +89,7 @@ extern "C"
 /// 1) ONVIF 设备发现与 RTSP 地址获取；
 /// 2) 本地 RTSP 和远端视频输出；
 /// 3) YOLO/AI 推理与报警确认；
-/// 4) 雷达与 AI 融合绘制；
+/// 4) AI 检测结果绘制；
 /// 5) 照片抓拍与上传；
 /// 6) WiFi/4G 网络状态与设备运行状态管理。
 /// 由于它是整个样例工程的总入口，代码中同时混合了设备驱动调用、AI 处理、网络通信和协议栈抽象，
@@ -149,8 +148,6 @@ extern "C"
 #define AI_ALARM_CONFIRM_RATIO_DEN 5U                        // 报警确认命中率分母：3/5
 /** @brief 每隔两个解码帧提交一次推理 */
 #define AI_INFERENCE_FRAME_STRIDE 2U                          // 每隔两个解码帧提交一次推理
-/** @brief 雷视融合输入 PPM 文件的命名前缀。 */
-#define AI_CAPTURE_PPM_PREFIX "ai_capture"
 /** @brief 报警灯 GPIO，低电平打开 */
 #define ALARM_LIGHT_GPIO (72)                  // 报警灯 GPIO，低电平打开
 /** @brief 报警灯有效电平选择，0 表示低有效。 */
@@ -490,7 +487,7 @@ static void stop_local_rtsp_stream(const char *reason)
 }
 
 // 通用坐标范围限制，供业务叠加层使用。
-// 这里使用了手写 clamp，能够避免 AI 检测框、雷达融合结果等坐标越界，减少绘制和上传时的重复判断。
+// 这里使用了手写 clamp，能够避免 AI 检测框等坐标越界，减少绘制和上传时的重复判断。
 /**
  * @brief 通用坐标范围限制，供业务叠加层使用。
  * @param v 数值或 YUV 色彩分量，图像绘制通常使用 8 位取值。
@@ -546,213 +543,26 @@ void draw_device_status_watermark(AVFrame *frame, const MessageHandler &message_
     yolov8_draw_text(frame, 55, 80, status, 235, 128, 128, 2, 4);
 }
 
-/** @brief 保护雷视融合叠加缓存的互斥量。 */
-static pthread_mutex_t g_fusion_overlay_mutex = PTHREAD_MUTEX_INITIALIZER;
-/** @brief 供视频绘制使用的最近一次融合目标快照。 */
-static std::vector<Result> g_fusion_overlay_results;
-/// 当前帧是否已经完成融合叠加绘制，避免在抓拍处理和主循环中重复写入相同图层。
-/// 该状态本身是一个瞬时标志，若后续扩展更复杂的多线程同步，建议改为 std::atomic<bool>。
-bool g_fusion_overlay_drawn_on_current_frame = false;
-
 /**
- * @brief 清除缓存的雷视融合结果并复位当前帧叠加状态。
+ * @brief 业务侧统一使用的 AI 检测目标描述。
+ * @details 记录检测框、类别、置信度以及 OSD 显示选项，供告警上报和抓拍流程复用。
  */
-static void clear_fusion_overlay_results()
+struct AIInformation
 {
-    pthread_mutex_lock(&g_fusion_overlay_mutex);
-    g_fusion_overlay_results.clear();
-    pthread_mutex_unlock(&g_fusion_overlay_mutex);
-}
-
-/**
- * @brief 更新后续视频叠加使用的雷视融合结果缓存。
- * @param fusion_result AI 目标集合或雷视融合结果，内容由对应 SDK/协议结构定义。
- */
-static void set_fusion_overlay_results(const RadarAndAIMergeResult &fusion_result)
-{
-    pthread_mutex_lock(&g_fusion_overlay_mutex);
-    if (fusion_result.status == RadarAndAIMergeResult::MERGE_SUCCESS)
-        g_fusion_overlay_results = fusion_result.resultList;
-    else
-        g_fusion_overlay_results.clear();
-    pthread_mutex_unlock(&g_fusion_overlay_mutex);
-}
-
-/**
- * @brief 跳过 PPM 头部的空白和注释并读取一个字段。
- * @param file 已打开的 PPM 文件流，读取后由调用方关闭。
- * @param token ONVIF Profile 令牌或解析后的文本字段。
- * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
- */
-static bool read_ppm_header_token(FILE *file, std::string *token)
-{
-    // 先跳过空白及 # 注释，再累积到下一个分隔符；
-    // EOF 和缺失字段返回失败，调用方据此拒绝残缺 PPM。
-    if (!file || !token)
-        return false;
-    token->clear();
-    int ch = EOF;
-    for (;;)
-    {
-        ch = fgetc(file);
-        if (ch == '#')
-        {
-            while ((ch = fgetc(file)) != EOF && ch != '\n')
-            {
-            }
-            continue;
-        }
-        if (ch == EOF)
-            return false;
-        if (!isspace(static_cast<unsigned char>(ch)))
-            break;
-    }
-    do
-    {
-        if (token->size() >= 31)
-            return false;
-        token->push_back(static_cast<char>(ch));
-        ch = fgetc(file);
-    } while (ch != EOF && !isspace(static_cast<unsigned char>(ch)));
-    if (ch != EOF)
-        ungetc(ch, file);
-    return !token->empty();
-}
-
-// 将 SDK 写入的 P6 PPM 合成回当前帧，确保上传 JPEG 与 SDK 融合图的线条和标记一致。
-// 这一步的意义在于：雷达融合结果本身已经在 PPM 图中绘制好了，直接复用可以避免再次手工绘制时
-// 出现坐标偏差、线宽不一致或缺失标记的问题。只有在 PPM 解析/合成失败时，才退回到 draw_fusion_overlay_results()。
-/**
- * @brief 将 SDK 写入的 P6 PPM 合成回当前帧，确保上传 JPEG 与 SDK 融合图的线条和标记一致。
- * @param ppm_path 文件或目录路径；具体用途见函数说明。
- * @param frame 视频帧；像素格式、尺寸及可写性须满足当前处理阶段要求。
- * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
- */
-static bool apply_fusion_ppm_to_frame(const std::string &ppm_path, AVFrame *frame)
-{
-    // 检查 P6 头、尺寸和最大像素值，完整读入 RGB 数据后再按目标帧格式转换；
-    // 尺寸不符或分配/读取失败不覆盖当前帧。
-    if (ppm_path.empty() || !frame || !frame->data[0] || frame->width <= 0 || frame->height <= 0)
-        return false;
-
-    FILE *file = fopen(ppm_path.c_str(), "rb");
-    std::string magic;
-    std::string width_token;
-    std::string height_token;
-    std::string max_value_token;
-    const bool header_ok = file && read_ppm_header_token(file, &magic) &&
-                           read_ppm_header_token(file, &width_token) &&
-                           read_ppm_header_token(file, &height_token) &&
-                           read_ppm_header_token(file, &max_value_token);
-    char *end = NULL;
-    const long width = header_ok ? strtol(width_token.c_str(), &end, 10) : 0;
-    const bool width_ok = end && *end == '\0';
-    const long height = header_ok ? strtol(height_token.c_str(), &end, 10) : 0;
-    const bool height_ok = end && *end == '\0';
-    const long max_value = header_ok ? strtol(max_value_token.c_str(), &end, 10) : 0;
-    const bool max_value_ok = end && *end == '\0';
-    int separator = file ? fgetc(file) : EOF;
-    if (separator == '\r' && file)
-    {
-        const int next = fgetc(file);
-        if (next != '\n' && next != EOF)
-            ungetc(next, file);
-    }
-
-    const bool dimensions_ok = magic == "P6" && width_ok && height_ok && max_value_ok &&
-                               width == frame->width && height == frame->height && max_value == 255 &&
-                               separator != EOF && isspace(static_cast<unsigned char>(separator));
-    if (!dimensions_ok)
-    {
-        if (file)
-            fclose(file);
-        fprintf(stderr, "[ai-capture] invalid fusion PPM header: %s\n", ppm_path.c_str());
-        return false;
-    }
-
-    const size_t rgb_size = static_cast<size_t>(width) * static_cast<size_t>(height) * 3U;
-    std::vector<uint8_t> rgb(rgb_size);
-    const bool read_ok = fread(rgb.data(), 1, rgb.size(), file) == rgb.size();
-    fclose(file);
-    if (!read_ok)
-    {
-        fprintf(stderr, "[ai-capture] incomplete fusion PPM: %s\n", ppm_path.c_str());
-        return false;
-    }
-
-    const uint8_t *source_data[4] = {rgb.data(), NULL, NULL, NULL};
-    const int source_linesize[4] = {static_cast<int>(width * 3), 0, 0, 0};
-    struct SwsContext *sws = sws_getContext(static_cast<int>(width), static_cast<int>(height), AV_PIX_FMT_RGB24,
-                                            frame->width, frame->height, static_cast<AVPixelFormat>(frame->format),
-                                            SWS_BILINEAR, NULL, NULL, NULL);
-    if (!sws)
-        return false;
-    const int scaled = sws_scale(sws, source_data, source_linesize, 0, frame->height,
-                                 frame->data, frame->linesize);
-    sws_freeContext(sws);
-    if (scaled != frame->height)
-    {
-        fprintf(stderr, "[ai-capture] cannot apply fusion PPM to JPEG frame\n");
-        return false;
-    }
-    return true;
-}
-
-// 使用雷达与 AI 融合后的结果在当前帧上叠加文本说明。
-// 这里不直接依赖外部图像缓存，而是从共享结果列表中读取状态，保证同一帧内的绘制和上传保持一致。
-// 这种方式适合在抓拍前后进行“显示层绘制”，但需要注意：如果绘制逻辑过重，可能会影响编码和实时性能。
-/*
- * @brief 绘制融合后的检测结果、状态信息或其他业务叠加层。
- * @param frame 视频帧；像素格式、尺寸及可写性须满足当前处理阶段要求。
- */
-void draw_fusion_overlay_results(AVFrame *frame)
-{
-    // 锁内复制融合结果后立即解锁，随后按目标框选择标注位置；
-    // 根据文字长度选择缩放，超出底部时移到框上方，并限制 y 到图像范围。
-    if (!frame)
-        return;
-    std::vector<Result> results;
-    pthread_mutex_lock(&g_fusion_overlay_mutex);
-    results = g_fusion_overlay_results;
-    pthread_mutex_unlock(&g_fusion_overlay_mutex);
-
-    for (size_t i = 0; i < results.size(); ++i)
-    {
-        const Result &result = results[i];
-        const AIInformation &ai = result.aiInformation;
-        const int x = clamp_int(ai.topLeftX, 0, frame->width - 1);
-        char line1[96];
-        char line2[96];
-        if (result.status == Result::STATUS_NO_DETECTION_BY_RADAR)
-        {
-            (void)snprintf(line1, sizeof(line1), "RADAR:NO MATCH");
-            line2[0] = '\0';
-        }
-        else
-        {
-            (void)snprintf(line1, sizeof(line1), "DC:%.1f DL:%.1f V:%.1f",
-                           result.distanceToChannel, result.distanceToLine,
-                           result.speed);
-            (void)snprintf(line2, sizeof(line2), "X:%.1f Y:%.1f Z:%.1f",
-                           result.targetPosition3D.x, result.targetPosition3D.y,
-                           result.targetPosition3D.z);
-        }
-
-        const size_t max_chars = std::max(strlen(line1), strlen(line2));
-        const int text_scale = max_chars * 12U <= (size_t)frame->width ? 2 : 1;
-        const int line_step = text_scale == 2 ? 18 : 10;
-        const int block_height = line2[0] != '\0' ? line_step * 2 : line_step;
-        int y = ai.bottomRightY + 4;
-        if (y + block_height >= frame->height)
-            y = ai.topLeftY - block_height - 4;
-        y = clamp_int(y, 0, std::max(0, frame->height - block_height - 1));
-
-        yolov8_draw_text(frame, x, y, line1, 50, 128, 50, text_scale, text_scale);
-        if (line2[0] != '\0')
-            yolov8_draw_text(frame, x, y + line_step, line2,
-                             50, 128, 50, text_scale, text_scale);
-    }
-}
+    int topLeftX;
+    int topLeftY;
+    int bottomRightX;
+    int bottomRightY;
+    int labelType;
+    float confidence;
+    std::string osdName;
+    bool osdShowConfidence;
+    bool osdShowName;
+    bool osdShowDistanceToChannel;
+    bool osdShowDistanceToLine;
+    bool deleteIllegalAI;
+    bool forceShowDistance;
+};
 
 // 从共享的 YOLO 检测结果中生成业务层可用的 AIInformation 列表。
 // 这里的关键点是：
@@ -763,7 +573,7 @@ void draw_fusion_overlay_results(AVFrame *frame)
 /**
  * @brief 从共享的 YOLO 检测结果中生成业务层可用的 AIInformation 列表。
  * @param frame 视频帧；像素格式、尺寸及可写性须满足当前处理阶段要求。
- * @param ai_list AI 目标集合或雷视融合结果，内容由对应 SDK/协议结构定义。
+ * @param ai_list AI 检测目标集合，坐标与类别由 YOLO 推理结果转换得到。
  * @param detection_generation 推理结果的递增代次，用于避免重复计算同一结果。
  * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
  */
@@ -834,9 +644,9 @@ static uint8_t scale_ai_alarm_coordinate(int coordinate, int dimension)
 // 后续可在此处自行映射为设备专用的告警类型编码。
 /**
  * @brief 把 AI 检测框转换成上报给主站的统一告警目标结构。
- * @param ai_list AI 目标集合或雷视融合结果，内容由对应 SDK/协议结构定义。
+ * @param ai_list AI 检测目标集合，坐标与类别由 YOLO 推理结果转换得到。
  * @param frame 视频帧；像素格式、尺寸及可写性须满足当前处理阶段要求。
- * @param targets AI 目标集合或雷视融合结果，内容由对应 SDK/协议结构定义。
+ * @param targets 输出给主站的告警目标列表，坐标归一化到 0~255。
  */
 static void build_ai_alarm_targets(const std::vector<AIInformation> &ai_list,
                                    const AVFrame *frame,
@@ -968,7 +778,6 @@ void handle_ai_detection_capture(AVFrame *frame, MessageHandler &msg_handler)
     static uint64_t audio_no_detection_since_ms = 0;
     static uint64_t alarm_light_no_detection_since_ms = 0;
     const uint64_t audio_clear_interval_ms = AudioAlarm::instance().target_clear_interval_ms();
-    g_fusion_overlay_drawn_on_current_frame = false;
     const uint64_t current_ms = ai_capture_monotonic_ms();
     std::vector<AIInformation> ai_list;
     uint64_t detection_generation = 0;
@@ -979,7 +788,6 @@ void handle_ai_detection_capture(AVFrame *frame, MessageHandler &msg_handler)
 
     if (ai_list.empty())
     {
-        clear_fusion_overlay_results();
         // 仅在无检测时才考虑关闭报警灯，避免检测抖动导致闪烁。
         if (alarm_light_on)
         {
@@ -1049,41 +857,6 @@ void handle_ai_detection_capture(AVFrame *frame, MessageHandler &msg_handler)
         return;
     }
 
-    char ppm_name[96];
-    (void)snprintf(ppm_name, sizeof(ppm_name), "%s_input.ppm", AI_CAPTURE_PPM_PREFIX);
-    std::string input_ppm;
-    const bool ppm_ready = PhotoManager::instance().save_frame_to_ppm(frame, ppm_name, &input_ppm);
-    if (!ppm_ready)
-    {
-        fprintf(stderr, "[ai-capture] PPM export failed; uploading JPEG without radar overlay\n");
-        clear_fusion_overlay_results();
-    }
-
-    if (ppm_ready)
-    {
-        char result_name[96];
-        (void)snprintf(result_name, sizeof(result_name), "%s_result.ppm", AI_CAPTURE_PPM_PREFIX);
-        const std::string result_ppm = PhotoManager::instance().get_storage_path() + "/" + result_name;
-        RadarAndAIMergeResult fusion_result = {};
-        const bool fusion_ok = nanoradar_fusion_merge(ai_list, input_ppm, result_ppm,
-                                                       &fusion_result);
-        if (fusion_ok)
-        {
-            set_fusion_overlay_results(fusion_result);
-            const bool ppm_applied = apply_fusion_ppm_to_frame(result_ppm, frame);
-            if (!ppm_applied)
-                draw_fusion_overlay_results(frame);
-            g_fusion_overlay_drawn_on_current_frame = true;
-            fprintf(stderr, "[ai-capture] radar overlay %s to JPEG (%zu targets)\n",
-                    ppm_applied ? "copied from SDK PPM" : "drawn from fusion result",
-                    fusion_result.resultList.size());
-        }
-        else
-        {
-            clear_fusion_overlay_results();
-            fprintf(stderr, "[ai-capture] radar fusion unavailable; JPEG uses AI overlay only\n");
-        }
-    }
     PhotoItem item = {};
     if (PhotoManager::instance().capture_item(frame, item, true) != 0)
     {
@@ -1399,20 +1172,6 @@ int main(int argc, char **argv)
     if (!AudioAlarm::instance().start())
         fprintf(stderr, "[audio-alarm] disabled; no valid alarm audio file is available\n");
 
-    // 初始化雷达 SDK 并验证可用性；雷达仅用于 AI 抓拍融合，
-    // 不可用时降级为纯 AI 抓拍，不阻断视频/ONVIF/UDP 主流程。
-    if (!initialize_nanoradar_sdk())
-        fprintf(stderr, "[main] warning: failed to load Nanoradar SDK configuration; "
-                        "radar fusion disabled, continuing without radar\n");
-    else if (!verify_nanoradar_sdk())
-        fprintf(stderr, "[main] warning: Nanoradar SDK is unavailable; "
-                        "radar fusion disabled, continuing without radar\n");
-
-    // 在进程初始化阶段就启动雷达接收，以便持续缓存雷达数据；即使当前没有 AI 报警触发，
-    // 也可以在后续事件发生时直接进行融合分析，减少“刚触发时报文还没收齐”的时序问题。
-    if (!nanoradar_fusion_start())
-        fprintf(stderr, "[main] Nanoradar radar reception could not be started\n");
-
     WifiManager &wifi = WifiManager::instance();
     wifi.setCallbacks(has_established_ssh_connection,
                       has_established_web_connection,
@@ -1503,9 +1262,6 @@ int main(int argc, char **argv)
         return request;
     };
     video_hooks.clear_photo_request = []() { g_photo_trigger_upload = 0; };
-    video_hooks.fusion_overlay_drawn_on_current_frame = []() {
-        return g_fusion_overlay_drawn_on_current_frame;
-    };
     VideoPipeline video_pipeline(msg_handler, video_hooks);
     msg_handler.setVideoTransportHandlers(
         [&video_pipeline](bool tcp_mode, uint32_t dest_ip, uint16_t dest_port, uint32_t ssrc) {
@@ -1622,9 +1378,6 @@ int main(int argc, char **argv)
     // g_local_rtsp_streaming 独立控制，WiFi 失败或超时不会停止主处理链。
     // 这意味着即使本地预览被禁用，仍保留完整的 AI 对象检测和抓拍逻辑，保持设备功能稳定。
     const int relay_result = video_pipeline.run(rtsp_url);
-
-    // 停止雷达融合采集，避免后台线程继续持有缓存或资源。
-    nanoradar_fusion_stop();
 
     // 退出前强制关闭设备硬件动作，防止异常退出后仍处于报警态。
     set_alarm_light(false);
