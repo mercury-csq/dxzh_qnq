@@ -8,7 +8,7 @@ SUPERVISOR_READY_FILE=/var/run/onvif_supervisor.ready
 SUPERVISOR_LOCK_DIR=/var/run/onvif_supervisor.lock
 CONTROL_DIR=/tmp/onvif_control
 STATE_FILE=/var/run/dxzh_qnq.state
-WATCHDOG_LOG=$LOG_DIR/onvif_watchdog.log
+WATCHDOG_LOG=$LOG_DIR/qnq_watchdog.log
 APP=/opt/sample/svp/dxzh_qnq
 
 supervisor_ready()

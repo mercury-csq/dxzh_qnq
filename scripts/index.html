@@ -83,6 +83,17 @@
             background: #bbb; display: inline-block;
         }
         .live-dot.on { background: #18a058; box-shadow: 0 0 6px #18a058; }
+        /* 抓拍 / 录像工具条：与云台共用 ptz.sh → Unix socket 通道 */
+        .capture-bar {
+            flex: none;
+            display: flex;
+            align-items: center;
+            gap: 10px;
+            margin-top: 8px;
+            flex-wrap: wrap;
+        }
+        .capture-status { font-size: 0.85rem; color: #555; }
+        #btnRecord.recording { background: #d9372b; border-color: #d9372b; color: #fff; }
         .live-hint {
             flex: none;
             margin-top: 10px;
@@ -722,6 +733,11 @@
                     <span><span id="liveDot" class="live-dot"></span> <span id="liveState">等待码流…</span></span>
                     <span id="liveMode"></span>
                     <button class="btn" id="liveRetry">🔄 重连</button>
+                </div>
+                <div class="capture-bar">
+                    <button class="btn" id="btnSnapshot" title="把当前画面保存为 JPEG">📷 抓拍</button>
+                    <button class="btn" id="btnRecord" title="开始/停止录像，MPEG-TS 文件保存在板端">⏺ 录像</button>
+                    <span id="captureStatus" class="capture-status">抓拍存 /data/onvif_photos，录像存 /data/records</span>
                 </div>
                 <div id="liveHint" class="live-hint">
                     低延迟播放需要 <code>mpegts.js</code>（FLV），或 <code>hls.js</code>（HLS 回退）。<br>
@@ -2109,9 +2125,96 @@
         });
     }
 
+    // ---------- 抓拍 / 录像（与云台共用 ptz.sh → Unix socket 通道） ----------
+    var captureStatus = document.getElementById('captureStatus');
+    var recordBtn = document.getElementById('btnRecord');
+    var recording = false;
+    var recordStartAt = 0;
+    var recordTimer = null;
+
+    function setCaptureStatus(msg, warn) {
+        captureStatus.textContent = msg;
+        captureStatus.style.color = warn ? '#c0392b' : '#555';
+    }
+
+    function paintRecord() {
+        recordBtn.classList.toggle('recording', recording);
+        recordBtn.textContent = recording ? '⏹ 停止录像' : '⏺ 录像';
+    }
+
+    function tickRecord() {
+        if (!recording) return;
+        var sec = Math.floor((Date.now() - recordStartAt) / 1000);
+        setCaptureStatus('录像中 ' + sec + 's，再次点击按钮停止');
+    }
+
+    function startRecordTimer() {
+        if (recordTimer) clearInterval(recordTimer);
+        recordTimer = setInterval(tickRecord, 1000);
+    }
+
+    function stopRecordTimer() {
+        if (recordTimer) clearInterval(recordTimer);
+        recordTimer = null;
+    }
+
+    // 进入页面时同步一次：录像在板端进行，刷新页面后按钮状态不能丢。
+    function syncRecordState() {
+        callCGI('ptz.sh', { action: 'record_status' }, function (res) {
+            if (!res || res.status !== 'success') return;
+            var msg = res.message || '';
+            var active = msg.indexOf('录像中') === 0;
+            if (active && !recording) {
+                recording = true;
+                recordStartAt = Date.now();
+                startRecordTimer();
+            } else if (!active && recording) {
+                recording = false;
+                stopRecordTimer();
+            }
+            paintRecord();
+            if (!active) setCaptureStatus(msg);
+        });
+    }
+
+    document.getElementById('btnSnapshot').addEventListener('click', function () {
+        setCaptureStatus('抓拍中…');
+        callCGI('ptz.sh', { action: 'snapshot' }, function (res) {
+            if (res && res.status === 'success') {
+                setCaptureStatus(res.message || '已保存');
+            } else {
+                setCaptureStatus('抓拍失败：' + ((res && res.message) || '无响应'), true);
+            }
+        });
+    });
+
+    recordBtn.addEventListener('click', function () {
+        var action = recording ? 'record_stop' : 'record_start';
+        recordBtn.disabled = true;
+        callCGI('ptz.sh', { action: action }, function (res) {
+            recordBtn.disabled = false;
+            if (!res || res.status !== 'success') {
+                setCaptureStatus('操作失败：' + ((res && res.message) || '无响应'), true);
+                return;
+            }
+            if (action === 'record_start') {
+                recording = true;
+                recordStartAt = Date.now();
+                startRecordTimer();
+            } else {
+                recording = false;
+                stopRecordTimer();
+            }
+            paintRecord();
+            setCaptureStatus(res.message || '完成');
+        });
+    });
+
+    paintRecord();
+    syncRecordState();
+
     // 对外暴露的前端接口，便于后续接入键盘快捷键或其它页面复用。
-    window.ptz = {
-        move: function (dir, sp) { send('move', { dir: dir, speed: sp || speed() }); },
+    window.ptz = {        move: function (dir, sp) { send('move', { dir: dir, speed: sp || speed() }); },
         stop: function () { send('stop', {}); },
         zoom: function (dir, sp) { send('zoom', { dir: dir, speed: sp || speed() }); },
         focus: function (dir, sp) { send('focus', { dir: dir, speed: sp || speed() }); },

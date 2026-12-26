@@ -41,6 +41,7 @@ bool isKnownAction(const std::string &action)
         "preset_goto", "preset_set", "preset_del",
         "cruise_start", "cruise_stop", "cruise_set", "cruise_del",
         "light_on", "light_off", "wiper_on", "wiper_off",
+        "snapshot", "record_start", "record_stop", "record_status",
     };
     for (size_t i = 0; i < sizeof(kActions) / sizeof(kActions[0]); ++i)
     {

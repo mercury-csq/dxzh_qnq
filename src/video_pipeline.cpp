@@ -10,6 +10,7 @@
 #include "photo_manager.h"
 #include "hls_writer.h"
 #include "flv_stream.h"
+#include "media_control.h"
 
 #include <cstring>
 #include <cstdio>
@@ -346,6 +347,8 @@ int VideoPipeline::run(const char *rtsp_url)
             yolov8_draw_cached_rects(dec_frame);
             draw_device_status_watermark(dec_frame, msg_handler);
             handle_ai_detection_capture(dec_frame, msg_handler);
+            // 网页“抓拍”按键的帧回调：无请求时只读一个原子标志，不影响编码。
+            media_control_on_video_frame(dec_frame);
 
             const int photo_interval_ms = state.hooks.get_photo_interval_ms ?
                                               state.hooks.get_photo_interval_ms() : 0;

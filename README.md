@@ -446,6 +446,16 @@ chmod 0755 /www/html/cgi-bin/ptz.sh /www/html/cgi-bin/ptz_cli
 
 当前主程序侧只完成了通道与动作分发：未注册执行器时统一返回 `status=pending`，页面状态栏显示“接口未就绪”，实际云台转动/镜头/预置点/巡航/灯光雨刷动作待补充（在 `PtzControl::setCommandHandler()` 里接管即可，无需再改 CGI 和网页）。
 
+预览页视频下方另有 **📷 抓拍** 和 **⏺ 录像** 两个按键，走同一条 `ptz.sh → Unix socket` 通道，动作已在主程序落地：
+
+| 按键 | action | 主程序行为 |
+| --- | --- | --- |
+| 抓拍 | `snapshot` | 视频主循环用当前帧生成 JPEG，保存到照片目录 `/data/onvif_photos`，返回文件路径；2.5 秒内无帧则报超时 |
+| 录像 / 停止 | `record_start` / `record_stop` | 把 VENC 码流转封装为 **MPEG-TS** 写入 `/data/records/record_时间戳.ts`，从下一个关键帧开始；单次最长 300 秒自动停止，目录最多保留 10 个文件 |
+| 状态同步 | `record_status` | 页面加载时查询，刷新网页后录像按钮仍能显示真实状态 |
+
+抓拍走“socket 线程登记请求 → 视频主循环完成 JPEG 编码 → 条件变量通知”的模式，不会在 socket 线程里抢帧。录像选 MPEG-TS 是因为无需构造 hvcC/avcC，H.264/H.265 都能直接封装，VLC 等播放器可直接打开；需要 MP4 时可用 `ffmpeg -i record_xxx.ts -c copy out.mp4` 转封装。
+
 ### 注意事项
 
 - FLV 走独立端口 **8080**，页面与板子需同网段且该端口可达；如需跨网段，请在防火墙上放行；
@@ -767,7 +777,7 @@ reboot
 
 新版 `S99dxzh_qnq` 使用 ready 文件区分旧 supervisor 与当前 supervisor。首次控制时如果发现旧版 supervisor，会先等待旧 supervisor 退出，再启动新 supervisor 并接管或停止现有 `dxzh_qnq`。部署后仍建议重启设备一次，以清理更早期未保存 PID 的后台 watchdog 循环。
 
-目标板启动脚本固定通过 `/bin/sh /opt/sample/svp/dxzh_qnq_supervisor.sh` 启动 supervisor，不依赖脚本直接执行时的解释器行为。supervisor 不再安装命令控制用的 `HUP/USR1/USR2` trap，所有控制均通过命令目录完成；这避免了部分 BusyBox `ash` 在安装信号 trap 前退出而无法生成 ready 文件。启动失败时 `S99dxzh_qnq` 会直接输出 PID、ready 文件值和 `/opt/sample/svp/log/onvif_watchdog.log` 最后五行。程序异常退出后会按 30、60 秒间隔重试；连续三次异常退出后停止自动重启，稳定运行 60 秒后重置失败计数。
+目标板启动脚本固定通过 `/bin/sh /opt/sample/svp/dxzh_qnq_supervisor.sh` 启动 supervisor，不依赖脚本直接执行时的解释器行为。supervisor 不再安装命令控制用的 `HUP/USR1/USR2` trap，所有控制均通过命令目录完成；这避免了部分 BusyBox `ash` 在安装信号 trap 前退出而无法生成 ready 文件。启动失败时 `S99dxzh_qnq` 会直接输出 PID、ready 文件值和 `/opt/sample/svp/log/qnq_watchdog.log` 最后五行。程序异常退出后会按 30、60 秒间隔重试；连续三次异常退出后停止自动重启，稳定运行 60 秒后重置失败计数。
 
 `process.sh` 只读进程列表，不参与生命周期管理，可以保留。首次部署时 supervisor 需要由 root 启动（建议随系统启动）；之后 `service.sh` 只需对 `/tmp/onvif_control` 具有创建文件权限，不需要直接向 `dxzh_qnq` 或 supervisor 发信号。
 

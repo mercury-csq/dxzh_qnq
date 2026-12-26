@@ -11,6 +11,9 @@
 #   action=cruise_start|cruise_stop|cruise_set|cruise_del&cruise=1..8
 #   action=light_on|light_off
 #   action=wiper_on|wiper_off
+#   action=snapshot                      # 抓拍当前帧为 JPEG
+#   action=record_start|record_stop      # 手动录像开始/停止（MPEG-TS）
+#   action=record_status                 # 查询录像状态与文件路径
 #
 # 本脚本只做参数校验和转发，实际动作由主程序 dxzh_qnq 执行：
 #   校验通过后把一行 "k=v&k=v" 写入本机 Unix domain socket
@@ -69,6 +72,8 @@ case "$action" in
         valid_no "$cruise" || { reply error "巡航路径编号需为 1~8"; exit 1; }
         ;;
     light_on|light_off|wiper_on|wiper_off)
+        ;;
+    snapshot|record_start|record_stop|record_status)
         ;;
     *)
         reply error "未知动作"

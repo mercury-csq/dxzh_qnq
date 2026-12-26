@@ -51,6 +51,8 @@
 #include "audio_alarm.h"
 #include "gpio_control.h"
 #include "ptz_control.h"
+#include "media_control.h"
+#include "record_writer.h"
 #include "wifi_manager.h"
 #include "cellular_manager.h"
 
@@ -1301,8 +1303,17 @@ int main(int argc, char **argv)
     // 云台控制本地通道：只监听本机 Unix domain socket（默认 /tmp/dxzh_qnq_ptz.sock），
     // 由网页 CGI（ptz.sh）转发指令，不占用网络端口。启动失败只影响网页云台操作，
     // 不影响视频链路、ONVIF 与主站通信，因此这里只告警不退出。
+    // 动作执行器：网页抓拍/录像在这里落地，云台本体动作仍返回 pending。
+    // 必须在 start() 之前注册，避免监听线程先一步收到请求。
+    PtzControl::getInstance().setCommandHandler(
+        [](const std::string &action, const std::string &params) {
+            return media_control_handle(action, params);
+        });
     if (!PtzControl::getInstance().start())
         fprintf(stderr, "[ptz] control socket unavailable; web PTZ commands will be rejected\n");
+
+    // 手动录像目录：与照片目录同级放在 /data，失败时内部回退 ./records。
+    (void)record_writer_init("/data/records");
 
     fprintf(stderr, "[info] dxzh_qnq build=%s\n", TOOL_BUILD_TAG);
 
@@ -1394,6 +1405,8 @@ int main(int argc, char **argv)
     msg_handler.stopProtocol();
     // 先停云台本地通道，避免 CGI 在退出过程中继续写入已释放的资源。
     PtzControl::getInstance().stop();
+    // 若退出时仍在录像，先写完文件尾部，避免生成无法播放的半成品。
+    record_writer_deinit();
     UdpComm::getInstance().close();
     wifi.stopMonitor();
     AudioAlarm::instance().stop();

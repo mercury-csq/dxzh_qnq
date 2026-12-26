@@ -9,6 +9,7 @@
 #include "securec.h"
 #include "hls_writer.h"
 #include "flv_stream.h"
+#include "record_writer.h"
 
 #include <cerrno>
 #include <algorithm>
@@ -1832,6 +1833,11 @@ static int venc_drain_stream_once(td_bool *drained)
                                                  static_cast<int64_t>(timestamp90k),
                                                  au_has_idr,
                                                  g_yolov8_ctx.venc_payload == OT_PT_H265);
+                    // 手动录像：网页点“录像”后才真正封装，未录像时直接返回。
+                    record_writer_write_access_unit(au_buf.data(), au_buf.size(),
+                                                    static_cast<int64_t>(timestamp90k),
+                                                    au_has_idr,
+                                                    g_yolov8_ctx.venc_payload == OT_PT_H265);
                 }
             }
             au_buf.clear();

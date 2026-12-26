@@ -161,7 +161,7 @@ case "$action" in
         if wait_for_status running 30; then
             reply success "dxzh_qnq started (PID: $SERVICE_PID)"
         else
-            reply error "Start timed out; check $LOG_DIR/onvif_watchdog.log and $LOG_DIR/onvif.log"
+            reply error "Start timed out; check $LOG_DIR/qnq_watchdog.log and $LOG_DIR/onvif.log"
             exit 1
         fi
         ;;
@@ -182,7 +182,7 @@ case "$action" in
         if wait_for_status stopped 5; then
             reply success "dxzh_qnq stopped gracefully"
         else
-            reply error "Stop did not complete; check $LOG_DIR/onvif_watchdog.log"
+            reply error "Stop did not complete; check $LOG_DIR/qnq_watchdog.log"
             exit 1
         fi
         ;;
@@ -212,7 +212,7 @@ case "$action" in
         elif [ "$SERVICE_STATUS" = stopping ]; then
             reply success "dxzh_qnq is stopping"
         elif [ "$SERVICE_STATUS" = error ]; then
-            reply error "dxzh_qnq supervisor reported an error; check $LOG_DIR/onvif_watchdog.log"
+            reply error "dxzh_qnq supervisor reported an error; check $LOG_DIR/qnq_watchdog.log"
         else
             reply success "dxzh_qnq is stopped"
         fi
@@ -233,7 +233,7 @@ case "$action" in
         done
         failure_reason=$(cat "$FAILURE_FILE" 2>/dev/null)
         # Preserve source log line boundaries for the UI.
-        watchdog_log_lines=$(tail -n 50 "$LOG_DIR/onvif_watchdog.log" 2>/dev/null)
+        watchdog_log_lines=$(tail -n 50 "$LOG_DIR/qnq_watchdog.log" 2>/dev/null)
         web_log_lines=$(tail -n 50 "$LOG_DIR/onvif_web_service_error.log" 2>/dev/null)
         combined_log=$(printf 'watchdog:\n%s\nweb:\n%s' "$watchdog_log_lines" "$web_log_lines")
         printf '{"status":"success","data":{"service_status":"%s","pending":%s,"failed":"%s","failure_reason":"%s","log":"%s"}}' \

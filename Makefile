@@ -26,7 +26,7 @@ CPP_SRCS := main.cpp video_pipeline.cpp video_pipeline_internal.cpp video_pipeli
             wifi_manager.cpp cellular_manager.cpp onvif_manager.cpp \
             photo_manager.cpp udp_comm.cpp soapC.cpp dom.cpp \
             soapClient.cpp stdsoap2.cpp audio_alarm.cpp audio_broadcast.cpp default_config.cpp \
-            hls_writer.cpp flv_stream.cpp ptz_control.cpp
+            hls_writer.cpp flv_stream.cpp ptz_control.cpp media_control.cpp record_writer.cpp
 LOCAL_C_SRCS := wsseapi.c smdevp.c mecevp.c wsaapi.c struct_timeval.c
 ACL_OBJS := sample_common_svp_npu.onvif.o sample_common_svp_npu_model.onvif.o
 
