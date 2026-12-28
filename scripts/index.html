@@ -83,16 +83,8 @@
             background: #bbb; display: inline-block;
         }
         .live-dot.on { background: #18a058; box-shadow: 0 0 6px #18a058; }
-        /* 抓拍 / 录像：位于视频框外、靠右下排布，右侧紧邻云台面板 */
-        .capture-bar {
-            flex: none;
-            display: flex;
-            align-items: center;
-            justify-content: flex-end;
-            gap: 8px;
-            margin-top: 8px;
-            flex-wrap: wrap;
-        }
+        /* 抓拍 / 录像按键：与重连同处状态栏一行，图标与云台面板一致 */
+        #liveRetry { margin-left: auto; }
         .capture-btn {
             height: 30px;
             display: inline-flex; align-items: center; justify-content: center;
@@ -757,13 +749,10 @@
                     <!-- 直播流不用原生 controls，避免出现无意义的进度条 -->
                     <video id="liveVideo" autoplay muted playsinline></video>
                 </div>
+                <!-- 状态栏一行：码流状态 + 抓拍/录像 + 重连 -->
                 <div class="live-bar">
                     <span><span id="liveDot" class="live-dot"></span> <span id="liveState">等待码流…</span></span>
                     <span id="liveMode"></span>
-                    <button class="btn" id="liveRetry">🔄 重连</button>
-                </div>
-                <!-- 抓拍 / 录像：视频框外靠右下，右侧紧邻云台面板 -->
-                <div class="capture-bar">
                     <span id="captureStatus" class="capture-status">抓拍存 /data/onvif_photos，录像存 /data/records</span>
                     <button class="capture-btn" id="btnSnapshot" title="把当前画面保存为 JPEG">
                         <svg viewBox="0 0 24 24"><path d="M3 8.5h3.2L7.7 6h8.6l1.5 2.5H21v10.5H3z"/><circle cx="12" cy="13.5" r="3.2"/></svg>
@@ -774,6 +763,7 @@
                         <svg class="icon-stop" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
                         <span id="recordLabel">录像</span>
                     </button>
+                    <button class="btn" id="liveRetry">🔄 重连</button>
                 </div>
                 <div id="liveHint" class="live-hint">
                     低延迟播放需要 <code>mpegts.js</code>（FLV），或 <code>hls.js</code>（HLS 回退）。<br>
