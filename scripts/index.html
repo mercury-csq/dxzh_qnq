@@ -53,6 +53,7 @@
             color: #fff;
         }
         .live-player {
+            position: relative;
             flex: 1 1 auto;
             min-height: 200px;
             display: flex;
@@ -83,14 +84,17 @@
             background: #bbb; display: inline-block;
         }
         .live-dot.on { background: #18a058; box-shadow: 0 0 6px #18a058; }
-        /* 抓拍 / 录像工具条：图标与云台面板保持一致（深色小方块 + 细线图标） */
+        /* 抓拍 / 录像：浮在视频画面右下方（云台面板左侧），图标与云台面板一致 */
         .capture-bar {
-            flex: none;
+            position: absolute;
+            right: 10px;
+            bottom: 10px;
+            z-index: 2;
             display: flex;
             align-items: center;
             gap: 8px;
-            margin-top: 8px;
             flex-wrap: wrap;
+            justify-content: flex-end;
         }
         .capture-btn {
             height: 30px;
@@ -116,7 +120,14 @@
         #btnRecord.recording { background: #d9372b; border-color: #d9372b; color: #ffffff; }
         #btnRecord.recording .icon-rec { display: none; }
         #btnRecord.recording .icon-stop { display: block; }
-        .capture-status { font-size: 0.85rem; color: #555; }
+        /* 浮层内状态文字：加半透明底，保证在亮暗画面上都可读 */
+        .capture-status {
+            font-size: 12px;
+            color: #e6e6e6;
+            background: rgba(0,0,0,0.55);
+            padding: 4px 8px;
+            border-radius: 3px;
+        }
         .live-hint {
             flex: none;
             margin-top: 10px;
@@ -257,6 +268,8 @@
             .live-stage { flex: 0 0 auto; flex-wrap: wrap; align-items: flex-start; }
             .live-main { flex: 1 1 100%; }
             .live-player { flex: none; height: 42vh; }
+            /* 窄屏画面小，隐藏浮层里的路径提示，只留两个按键 */
+            .capture-status { display: none; }
             .ptz-panel { flex: 1 1 100%; width: auto; }
             .tab-page#tab-live.active { overflow-y: auto; }
         }
@@ -751,23 +764,24 @@
                 <div class="live-player">
                     <!-- 直播流不用原生 controls，避免出现无意义的进度条 -->
                     <video id="liveVideo" autoplay muted playsinline></video>
+                    <!-- 抓拍 / 录像：浮在画面右下角，位于云台面板左侧 -->
+                    <div class="capture-bar">
+                        <span id="captureStatus" class="capture-status">抓拍存 /data/onvif_photos，录像存 /data/records</span>
+                        <button class="capture-btn" id="btnSnapshot" title="把当前画面保存为 JPEG">
+                            <svg viewBox="0 0 24 24"><path d="M3 8.5h3.2L7.7 6h8.6l1.5 2.5H21v10.5H3z"/><circle cx="12" cy="13.5" r="3.2"/></svg>
+                            <span>抓拍</span>
+                        </button>
+                        <button class="capture-btn" id="btnRecord" title="开始/停止录像，MPEG-TS 文件保存在板端">
+                            <svg class="icon-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
+                            <svg class="icon-stop" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
+                            <span id="recordLabel">录像</span>
+                        </button>
+                    </div>
                 </div>
                 <div class="live-bar">
                     <span><span id="liveDot" class="live-dot"></span> <span id="liveState">等待码流…</span></span>
                     <span id="liveMode"></span>
                     <button class="btn" id="liveRetry">🔄 重连</button>
-                </div>
-                <div class="capture-bar">
-                    <button class="capture-btn" id="btnSnapshot" title="把当前画面保存为 JPEG">
-                        <svg viewBox="0 0 24 24"><path d="M3 8.5h3.2L7.7 6h8.6l1.5 2.5H21v10.5H3z"/><circle cx="12" cy="13.5" r="3.2"/></svg>
-                        <span>抓拍</span>
-                    </button>
-                    <button class="capture-btn" id="btnRecord" title="开始/停止录像，MPEG-TS 文件保存在板端">
-                        <svg class="icon-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
-                        <svg class="icon-stop" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
-                        <span id="recordLabel">录像</span>
-                    </button>
-                    <span id="captureStatus" class="capture-status">抓拍存 /data/onvif_photos，录像存 /data/records</span>
                 </div>
                 <div id="liveHint" class="live-hint">
                     低延迟播放需要 <code>mpegts.js</code>（FLV），或 <code>hls.js</code>（HLS 回退）。<br>
