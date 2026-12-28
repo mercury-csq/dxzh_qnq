@@ -83,17 +83,40 @@
             background: #bbb; display: inline-block;
         }
         .live-dot.on { background: #18a058; box-shadow: 0 0 6px #18a058; }
-        /* 抓拍 / 录像工具条：与云台共用 ptz.sh → Unix socket 通道 */
+        /* 抓拍 / 录像工具条：图标与云台面板保持一致（深色小方块 + 细线图标） */
         .capture-bar {
             flex: none;
             display: flex;
             align-items: center;
-            gap: 10px;
+            gap: 8px;
             margin-top: 8px;
             flex-wrap: wrap;
         }
+        .capture-btn {
+            height: 30px;
+            display: inline-flex; align-items: center; justify-content: center;
+            gap: 6px;
+            padding: 0 10px;
+            font-size: 12px;
+            background: #2e2e2e;
+            border: 1px solid #3d3d3d;
+            border-radius: 3px;
+            color: #d0d0d0;
+            cursor: pointer;
+        }
+        .capture-btn svg {
+            width: 16px; height: 16px;
+            fill: none; stroke: currentColor;
+            stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+        }
+        .capture-btn:hover { background: #3a3a3a; color: #ffffff; }
+        .capture-btn:disabled { opacity: 0.55; cursor: default; }
+        /* 录像中切换为“停止方块”，按钮整体转红 */
+        .capture-btn .icon-stop { display: none; }
+        #btnRecord.recording { background: #d9372b; border-color: #d9372b; color: #ffffff; }
+        #btnRecord.recording .icon-rec { display: none; }
+        #btnRecord.recording .icon-stop { display: block; }
         .capture-status { font-size: 0.85rem; color: #555; }
-        #btnRecord.recording { background: #d9372b; border-color: #d9372b; color: #fff; }
         .live-hint {
             flex: none;
             margin-top: 10px;
@@ -735,8 +758,15 @@
                     <button class="btn" id="liveRetry">🔄 重连</button>
                 </div>
                 <div class="capture-bar">
-                    <button class="btn" id="btnSnapshot" title="把当前画面保存为 JPEG">📷 抓拍</button>
-                    <button class="btn" id="btnRecord" title="开始/停止录像，MPEG-TS 文件保存在板端">⏺ 录像</button>
+                    <button class="capture-btn" id="btnSnapshot" title="把当前画面保存为 JPEG">
+                        <svg viewBox="0 0 24 24"><path d="M3 8.5h3.2L7.7 6h8.6l1.5 2.5H21v10.5H3z"/><circle cx="12" cy="13.5" r="3.2"/></svg>
+                        <span>抓拍</span>
+                    </button>
+                    <button class="capture-btn" id="btnRecord" title="开始/停止录像，MPEG-TS 文件保存在板端">
+                        <svg class="icon-rec" viewBox="0 0 24 24"><circle cx="12" cy="12" r="6.5"/><circle cx="12" cy="12" r="2" fill="currentColor" stroke="none"/></svg>
+                        <svg class="icon-stop" viewBox="0 0 24 24"><rect x="8" y="8" width="8" height="8" rx="1"/></svg>
+                        <span id="recordLabel">录像</span>
+                    </button>
                     <span id="captureStatus" class="capture-status">抓拍存 /data/onvif_photos，录像存 /data/records</span>
                 </div>
                 <div id="liveHint" class="live-hint">
@@ -2137,9 +2167,13 @@
         captureStatus.style.color = warn ? '#c0392b' : '#555';
     }
 
+    var recordLabel = document.getElementById('recordLabel');
+
     function paintRecord() {
         recordBtn.classList.toggle('recording', recording);
-        recordBtn.textContent = recording ? '⏹ 停止录像' : '⏺ 录像';
+        recordLabel.textContent = recording ? '停止' : '录像';
+        recordBtn.title = recording ? '停止录像并保存文件'
+                                    : '开始录像，MPEG-TS 文件保存在板端';
     }
 
     function tickRecord() {
