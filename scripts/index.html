@@ -114,6 +114,45 @@
             font-size: 12px;
             color: #555;
         }
+        /* 日志页：运行日志 / 报警日志切换与报警表格 */
+        .log-view-tabs { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
+        .log-view-btn {
+            height: 32px; padding: 0 14px;
+            font-size: 0.88rem; font-weight: 700;
+            background: #f2f4f7; color: #445;
+            border: 1px solid #dfe3e8; border-radius: 5px;
+            cursor: pointer;
+        }
+        .log-view-btn:hover { background: #e8ecf1; }
+        .log-view-btn.active { background: #d9372b; border-color: #d9372b; color: #fff; }
+        .alarm-filter {
+            display: flex; align-items: center; gap: 10px;
+            flex-wrap: wrap; margin-bottom: 10px;
+        }
+        .alarm-filter label { font-size: 0.85rem; font-weight: 700; color: #334; }
+        .alarm-filter input[type=datetime-local] {
+            padding: 6px 8px; border: 1px solid #ccc; border-radius: 4px;
+            font-size: 0.85rem; font-weight: 600; color: #1a1a2e; background: #fff;
+        }
+        .alarm-total { font-size: 0.85rem; color: #555; font-weight: 600; }
+        .log-table-wrap {
+            max-height: 60vh; overflow: auto;
+            border: 1px solid #dfe3e8; border-radius: 6px; background: #fff;
+        }
+        .log-table { width: 100%; border-collapse: collapse; font-size: 0.82rem; }
+        .log-table th {
+            position: sticky; top: 0; z-index: 1;
+            background: #f2f4f7; color: #334;
+            font-weight: 700; text-align: left;
+            padding: 9px 10px; border: 1px solid #dfe3e8;
+        }
+        .log-table td {
+            padding: 8px 10px; border: 1px solid #e6eaee;
+            color: #333; word-break: break-all; vertical-align: top;
+        }
+        .log-table tbody tr:nth-child(even) { background: #fafbfc; }
+        .log-table tbody tr:nth-child(odd) { background: #ffffff; }
+        .log-table .log-empty { text-align: center; color: #888; padding: 26px 0; }
         .live-hint {
             flex: none;
             margin-top: 10px;
@@ -690,8 +729,12 @@
     </div>
 
     <div id="tab-logs" class="tab-page">
-        <h2>📝 dxzh_qnq 日志</h2>
-        <div class="process-area active" style="display:block;background:#fff;">
+        <h2>📝 日志</h2>
+        <div class="log-view-tabs">
+            <button class="log-view-btn active" data-logview="app">程序运行日志</button>
+            <button class="log-view-btn" data-logview="alarm">报警日志</button>
+        </div>
+        <div id="logAppView" class="process-area active" style="display:block;background:#fff;">
             <div class="flex-row">
                 <label for="onvif-log-lines" style="font-weight:700;color:#0f4b8a;">显示行数</label>
                 <select id="onvif-log-lines" style="background:#fff;border:1px solid #ccc;padding:6px 10px;border-radius:4px;font-weight:600;">
@@ -706,6 +749,34 @@
                 <span style="font-size:0.9rem;color:#555;font-weight:600;">自动刷新 5s</span>
             </div>
             <pre id="onvifLogContent" style="background:#fff;color:#1a1a2e;min-height:420px;max-height:65vh;overflow:auto;padding:12px;border-radius:4px;border:1px solid #d0d7de;white-space:pre-wrap;word-break:break-word;font:0.8rem/1.45 monospace;">暂无日志</pre>
+        </div>
+        <!-- 报警日志：独立文件 alarm.log，按时间区间筛选，当前不区分报警类型 -->
+        <div id="logAlarmView" style="display:none;">
+            <div class="alarm-filter">
+                <label for="alarmStart">开始时间</label>
+                <input type="datetime-local" id="alarmStart" step="60">
+                <label for="alarmEnd">结束时间</label>
+                <input type="datetime-local" id="alarmEnd" step="60">
+                <button class="btn" onclick="modules.alarmLog.fetch()">🔍 查询</button>
+                <button class="btn" onclick="modules.alarmLog.today()">📅 今天</button>
+                <button class="btn danger" onclick="modules.alarmLog.clear()">🗑️ 清空</button>
+                <span class="alarm-total" id="alarmTotal">共 0 条</span>
+            </div>
+            <div class="log-table-wrap">
+                <table class="log-table">
+                    <thead>
+                        <tr>
+                            <th style="width:64px;">序号</th>
+                            <th style="width:180px;">时间</th>
+                            <th style="width:130px;">事件</th>
+                            <th>详情</th>
+                        </tr>
+                    </thead>
+                    <tbody id="alarmLogBody">
+                        <tr><td colspan="4" class="log-empty">暂无报警记录</td></tr>
+                    </tbody>
+                </table>
+            </div>
         </div>
     </div>
 
@@ -1081,6 +1152,81 @@
         init: function() {
             this.fetch();
             setInterval(() => this.fetch(), 5000);
+        }
+    };
+
+    // ---------- 报警日志模块（独立文件 alarm.log，按时间区间查询） ----------
+    function escapeLogText(value) {
+        return String(value == null ? '' : value).replace(/[&<>"]/g, ch => (
+            { '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[ch]
+        ));
+    }
+
+    modules.alarmLog = {
+        pad: function(value) {
+            return String(value).padStart(2, '0');
+        },
+        // Date -> datetime-local 需要的 'YYYY-MM-DDTHH:MM'
+        formatInput: function(date) {
+            return date.getFullYear() + '-' + this.pad(date.getMonth() + 1) + '-' + this.pad(date.getDate()) +
+                   'T' + this.pad(date.getHours()) + ':' + this.pad(date.getMinutes());
+        },
+        today: function() {
+            const now = new Date();
+            const begin = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 0, 0, 0);
+            const finish = new Date(now.getFullYear(), now.getMonth(), now.getDate(), 23, 59, 0);
+            document.getElementById('alarmStart').value = this.formatInput(begin);
+            document.getElementById('alarmEnd').value = this.formatInput(finish);
+            this.fetch();
+        },
+        fetch: function() {
+            const body = document.getElementById('alarmLogBody');
+            const total = document.getElementById('alarmTotal');
+            const start = (document.getElementById('alarmStart').value || '').replace('T', ' ');
+            const end = (document.getElementById('alarmEnd').value || '').replace('T', ' ');
+            callCGI('alarm_log.sh', { action: 'read', start, end, lines: 500 }, (json) => {
+                if (!json || json.status !== 'success') {
+                    showToast('读取报警日志失败: ' + ((json && json.message) || '未知错误'));
+                    return;
+                }
+                const items = json.items || [];
+                total.textContent = '共 ' + (json.total != null ? json.total : items.length) + ' 条';
+                if (!items.length) {
+                    body.innerHTML = '<tr><td colspan="4" class="log-empty">暂无报警记录</td></tr>';
+                    return;
+                }
+                body.innerHTML = items.map((item, index) => (
+                    '<tr><td>' + (index + 1) + '</td><td>' + escapeLogText(item.time) +
+                    '</td><td>' + escapeLogText(item.event) + '</td><td>' +
+                    escapeLogText(item.detail) + '</td></tr>'
+                )).join('');
+            });
+        },
+        clear: function() {
+            if (!window.confirm('确认清空报警日志 alarm.log 吗？')) return;
+            callCGI('alarm_log.sh', { action: 'clear' }, (json) => {
+                if (json && json.status === 'success') {
+                    showToast(json.message || '报警日志已清空');
+                    this.fetch();
+                } else {
+                    showToast('清空报警日志失败: ' + ((json && json.message) || '未知错误'));
+                }
+            });
+        },
+        init: function() {
+            this.today();
+            // 运行日志每 5s 自动刷新，报警日志只在打开/查询时读取，避免频繁扫文件。
+            document.querySelectorAll('.log-view-btn').forEach(btn => {
+                btn.addEventListener('click', () => {
+                    document.querySelectorAll('.log-view-btn').forEach(other => {
+                        other.classList.toggle('active', other === btn);
+                    });
+                    const showAlarm = btn.dataset.logview === 'alarm';
+                    document.getElementById('logAppView').style.display = showAlarm ? 'none' : 'block';
+                    document.getElementById('logAlarmView').style.display = showAlarm ? 'block' : 'none';
+                    if (showAlarm) this.fetch();
+                });
+            });
         }
     };
 
@@ -1856,6 +2002,7 @@
         onvif.status();
         refreshOnvifUpgradeStatus();
         modules.logs.init();
+        modules.alarmLog.init();
         modules.file.init();
         modules.status.init();
         modules.net.init();

@@ -419,12 +419,13 @@ $HTTP["url"] =~ "^/hls/" {
 
 ```bash
 cp scripts/index.html         /www/html/index.html
-cp scripts/ptz.sh             /www/html/cgi-bin/ptz.sh   # 云台接口（校验 + 转发）
+cp scripts/ptz.sh             /www/html/cgi-bin/ptz.sh   # 云台/抓拍/录像接口（校验 + 转发）
 cp build/ptz_cli              /www/html/cgi-bin/ptz_cli  # 云台 socket 客户端（随程序编译）
+cp scripts/alarm_log.sh       /www/html/cgi-bin/alarm_log.sh  # 报警日志查询（时间区间）
 cp <下载的 mpegts.min.js>     /www/html/mpegts.min.js   # FLV 播放（低延迟）
 cp <下载的 hls.min.js>        /www/html/hls.min.js      # HLS 回退（可选）
 chmod 0644 /www/html/index.html /www/html/mpegts.min.js /www/html/hls.min.js
-chmod 0755 /www/html/cgi-bin/ptz.sh /www/html/cgi-bin/ptz_cli
+chmod 0755 /www/html/cgi-bin/ptz.sh /www/html/cgi-bin/ptz_cli /www/html/cgi-bin/alarm_log.sh
 ```
 
 两个播放库都不随仓库分发：
@@ -758,7 +759,7 @@ D4H 应答发生在后台下载开始前，拒绝的报文不会应答；应答�
 
 supervisor 使用 PID 文件和 `/proc/<pid>/exe` 精确管理程序，不使用可能匹配到守护脚本自身的 `pgrep -f`。supervisor 始终常驻，`S99dxzh_qnq` 通过 `/tmp/onvif_control` 命令文件向它提交启动、停止和重启请求，避免 CGI 用户没有权限直接向 root 进程发信号。停止时先向所有同路径实例发送 `SIGTERM`，最多等待 30 秒完成 RTSP、VDEC、VPSS、VENC 和 SYS/VB 清理；仅超时后才使用 `SIGKILL`，随后额外等待 3 秒再启动。Web CGI 只控制 `S99dxzh_qnq`，不再直接杀死或 `nohup` 启动 `dxzh_qnq`，因此不会与 supervisor 的自动拉起产生双实例竞争。
 
-控制结果以实际进程为准：停止必须确认 `/proc` 中已不存在 `dxzh_qnq`，重启必须确认旧 PID 消失且出现不同的新 PID。进程文件被原子替换后，`/proc/<pid>/exe` 会显示 `dxzh_qnq (deleted)`，脚本仍会将该旧映像识别为必须停止的真实进程。信号发送失败、旧进程无法结束或新进程未启动都会返回错误，Web 不再仅根据 PID 文件消失就报告成功。日志统一保存在 `/opt/sample/svp/log`，程序运行日志最多保留 1000 行，supervisor、Web 控制及升级失败日志最多保留 50 行。
+控制结果以实际进程为准：停止必须确认 `/proc` 中已不存在 `dxzh_qnq`，重启必须确认旧 PID 消失且出现不同的新 PID。进程文件被原子替换后，`/proc/<pid>/exe` 会显示 `dxzh_qnq (deleted)`，脚本仍会将该旧映像识别为必须停止的真实进程。信号发送失败、旧进程无法结束或新进程未启动都会返回错误，Web 不再仅根据 PID 文件消失就报告成功。日志统一保存在 `/opt/sample/svp/log`，程序运行日志最多保留 1000 行，supervisor、Web 控制及升级失败日志最多保留 50 行。报警记录单独写入 `alarm.log`（格式 `时间|事件|详情`，例如 `2026-12-29 10:31:05|AI报警|channel=1 preset=0 已抓拍并上报`），超过 1MB 轮转为 `alarm.log.1`，不受运行日志 1000 行滚动影响；网页“日志”页顶部的“程序运行日志 / 报警日志”按钮用于切换两个视图，报警视图可按开始/结束时间筛选（默认当日全天，最多返回最近 500 条），数据由 `cgi-bin/alarm_log.sh` 读取，当前不区分报警类型。
 
 Web 重启采用异步请求：CGI 成功发布请求后立即返回，不同步等待最长 30 秒的优雅退出、3 秒 MPP 释放等待和新程序初始化，因此不会触发 Web 服务器 CGI 超时。supervisor 在 `/var/run/dxzh_qnq.state` 中依次维护 `restarting` 和最终的 `running` 或 `error` 状态；页面可轮询 `status`/`list`，只有状态回到 `running` 且 PID 已变化时才表示重启真正完成。
 

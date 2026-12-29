@@ -53,6 +53,7 @@
 #include "ptz_control.h"
 #include "media_control.h"
 #include "record_writer.h"
+#include "alarm_log.h"
 #include "wifi_manager.h"
 #include "cellular_manager.h"
 
@@ -882,6 +883,11 @@ void handle_ai_detection_capture(AVFrame *frame, MessageHandler &msg_handler)
         (void)msg_handler.report_ai_alarm(channel, preset, alarm_targets, item.local_path);
         fprintf(stderr, "[ai-capture] captured/uploaded JPEG, channel=%u preset=%u\n",
                 channel, preset);
+        // 报警日志：供网页日志页表格按时间区间查询，与运行日志分开存放。
+        char alarm_detail[96];
+        snprintf(alarm_detail, sizeof(alarm_detail),
+                 "channel=%u preset=%u 已抓拍并上报", channel, preset);
+        (void)alarm_log_append("AI报警", alarm_detail);
     }
     else
     {
@@ -1314,6 +1320,8 @@ int main(int argc, char **argv)
 
     // 手动录像目录：与照片目录同级放在 /data，失败时内部回退 ./records。
     (void)record_writer_init("/data/records");
+    // 报警日志与运行日志同目录，网页日志页按时间区间查询。
+    alarm_log_init("/opt/sample/svp/log/alarm.log");
 
     fprintf(stderr, "[info] dxzh_qnq build=%s\n", TOOL_BUILD_TAG);
 
