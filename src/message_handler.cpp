@@ -7,6 +7,7 @@
 #include "message_handler.h"
 #include "default_config.h"
 #include "ads1115_reader.h"
+#include "cellular_manager.h"
 #include "photo_manager.h"
 
 #include <cstring>
@@ -128,6 +129,8 @@
 #define VOLTAGE_SAMPLE_INTERVAL_MS 1000       // 电压刷新周期
 /** @brief 向外部进程发布 4G 信号百分比的状态文件。 */
 #define MODEM_SIGNAL_STATUS_FILE "/tmp/4g_signal_strength"
+#define MODEM_ICCID_STATUS_FILE "/tmp/4g_iccid"
+#define MODEM_DIAL_STATUS_FILE "/tmp/4g_dial_state"
 /** @brief 完整接收文件与临时分包文件的落盘目录。 */
 #define FILE_RECEIVE_DIRECTORY "./received_files"
 /** @brief 文件会话无有效活动的超时上限，单位为秒。 */
@@ -872,23 +875,29 @@ namespace
      * @param percent 信号强度百分比，正常范围为 0~100。
      * @return 成功完成该操作或满足查询条件时返回 true；失败或不满足时返回 false。
      */
-    bool publishModemSignalStrength(int percent)
+    bool publishModemStatus(const char *path, const char *value)
     {
         // 将百分比格式化为状态文件内容，通过临时文件和 rename 发布，避免读取者看到半写结果；
         // 非法信号使用约定的无效状态。
         char temporary_path[128];
-        (void)snprintf(temporary_path, sizeof(temporary_path), "%s.tmp.%ld",
-                       MODEM_SIGNAL_STATUS_FILE, (long)getpid());
+        (void)snprintf(temporary_path, sizeof(temporary_path), "%s.XXXXXX", path);
 
-        FILE *file = fopen(temporary_path, "w");
+        const int fd = mkstemp(temporary_path);
+        FILE *file = fd >= 0 ? fdopen(fd, "w") : nullptr;
         if (!file)
         {
+            if (fd >= 0)
+            {
+                close(fd);
+                unlink(temporary_path);
+            }
             fprintf(stderr, "[4G] cannot open status file %s: %s\n",
                     temporary_path, strerror(errno));
             return false;
         }
 
-        if (fprintf(file, "%d\n", percent) < 0 || fflush(file) != 0 || fsync(fileno(file)) != 0)
+        if (fchmod(fd, 0644) != 0 || fprintf(file, "%s\n", value) < 0 ||
+            fflush(file) != 0 || fsync(fd) != 0)
         {
             fprintf(stderr, "[4G] cannot write status file %s: %s\n",
                     temporary_path, strerror(errno));
@@ -903,14 +912,19 @@ namespace
             unlink(temporary_path);
             return false;
         }
-        if (rename(temporary_path, MODEM_SIGNAL_STATUS_FILE) != 0)
+        if (rename(temporary_path, path) != 0)
         {
             fprintf(stderr, "[4G] cannot publish status file %s: %s\n",
-                    MODEM_SIGNAL_STATUS_FILE, strerror(errno));
+                    path, strerror(errno));
             unlink(temporary_path);
             return false;
         }
         return true;
+    }
+
+    bool publishModemSignalStrength(int percent)
+    {
+        return publishModemStatus(MODEM_SIGNAL_STATUS_FILE, std::to_string(percent).c_str());
     }
 
     // 获取单调时间（毫秒），用于计算超时和间隔。
@@ -1589,6 +1603,8 @@ bool MessageHandler::startSignalMonitor(const char *serial_device)
     signal_monitor_stop_.store(false);
     signal_valid_.store(false);
     signal_strength_.store(0);
+    iccid_query_completed_ = false;
+    unlink(MODEM_DIAL_STATUS_FILE);
     (void)publishModemSignalStrength(-1);
     int create_error = pthread_create(&signal_monitor_thread_, NULL,
                                       MessageHandler::signalMonitorThreadEntry, this);
@@ -1614,6 +1630,8 @@ void MessageHandler::stopSignalMonitor()
     signal_valid_.store(false);
     (void)publishModemSignalStrength(-1);
     fprintf(stderr, "[4G] signal monitor stopped\n");
+    unlink(MODEM_ICCID_STATUS_FILE);
+    unlink(MODEM_DIAL_STATUS_FILE);
 }
 
 /*
@@ -2002,15 +2020,21 @@ void MessageHandler::signalMonitorLoop()
             if (!iccid_query_completed_)
             {
                 char iccid[32] = {0};
-                iccid_query_completed_ = true;
                 if (queryModemIccid(fd, iccid, sizeof(iccid)) == 0)
+                {
+                    iccid_query_completed_ = true;
                     fprintf(stderr, "[4G] SIM ICCID: %s\n", iccid);
+                    (void)publishModemStatus(MODEM_ICCID_STATUS_FILE, iccid);
+                }
                 else
                     fprintf(stderr, "[4G] SIM ICCID query failed\n");
             }
         }
 
         int rssi = 99;
+        (void)publishModemStatus(MODEM_DIAL_STATUS_FILE, "2");
+        const int dial = CellularManager::queryDialState(fd);
+        (void)publishModemStatus(MODEM_DIAL_STATUS_FILE, dial == 1 ? "1" : "0");
         if (queryModemCsq(fd, &rssi) == 0 && rssi != 99)
         {
             const int percent = (rssi * 100 + 15) / 31;

@@ -17,8 +17,10 @@
 #include <cstdlib>
 #include <cstring>
 #include <fcntl.h>
+#include <fstream>
 #include <ifaddrs.h>
 #include <net/if.h>
+#include <sstream>
 #include <sys/select.h>
 #include <sys/socket.h>
 #include <sys/stat.h>
@@ -33,6 +35,50 @@ namespace
 const char *const kAtDevice = "/dev/ttyUSB0";
 const char *const kDefaultInterface = "eth1";
 const char *const kDefaultApn = "CHN-TELECOM";
+const char *const kApnConfig = "/opt/sample/svp/cellular.conf";
+
+bool validApn(const std::string &apn)
+{
+    return !apn.empty() && apn.size() <= 100 &&
+           apn.find_first_not_of("ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789._-") == std::string::npos;
+}
+
+void publishApn(const std::string &apn)
+{
+    char temporary[] = "/tmp/4g_apn.XXXXXX";
+    const int fd = mkstemp(temporary);
+    if (fd < 0)
+        return;
+    const std::string line = apn + "\n";
+    const bool written = write(fd, line.data(), line.size()) == static_cast<ssize_t>(line.size()) &&
+                         fchmod(fd, 0644) == 0;
+    if (close(fd) != 0 || !written || rename(temporary, "/tmp/4g_apn") != 0)
+        unlink(temporary);
+}
+
+void publishIccid(const std::string &iccid)
+{
+    if (iccid.empty())
+        return;
+    char temporary[] = "/tmp/4g_iccid.XXXXXX";
+    const int fd = mkstemp(temporary);
+    if (fd < 0)
+        return;
+    const std::string line = iccid + "\n";
+    const bool written = write(fd, line.data(), line.size()) == static_cast<ssize_t>(line.size()) &&
+                         fchmod(fd, 0644) == 0;
+    if (close(fd) != 0 || !written || rename(temporary, "/tmp/4g_iccid") != 0)
+        unlink(temporary);
+}
+
+std::string savedApn()
+{
+    std::ifstream config(kApnConfig);
+    std::string line;
+    if (std::getline(config, line) && line.compare(0, 4, "APN=") == 0 && validApn(line.substr(4)))
+        return line.substr(4);
+    return {};
+}
 const unsigned int kTtyWaitSec = 10U;
 const unsigned int kAtSettleMs = 1000U;
 const unsigned int kEcmSettleMs = 2000U;
@@ -99,6 +145,52 @@ bool dataPlaneActive(const std::string &response)
     int state = 0;
     return pos != std::string::npos &&
            sscanf(response.c_str() + pos, "+GTRNDIS: %d", &state) == 1 && state == 1;
+}
+
+std::string extractIccid(const std::string &response)
+{
+    const size_t marker = response.find("+CCID:") != std::string::npos ?
+                          response.find("+CCID:") : response.find("+ICCID:");
+    if (marker != std::string::npos)
+    {
+        const size_t line_end = response.find('\n', marker);
+        const std::string line = response.substr(marker, line_end == std::string::npos ?
+                                                  std::string::npos : line_end - marker);
+        std::string digits;
+        for (char c : line)
+            if (std::isdigit(static_cast<unsigned char>(c)))
+                digits.push_back(c);
+        if (digits.size() >= 18 && digits.size() <= 22)
+            return digits;
+    }
+    for (size_t i = 0; i < response.size(); )
+    {
+        while (i < response.size() && !std::isdigit(static_cast<unsigned char>(response[i])))
+            ++i;
+        const size_t begin = i;
+        while (i < response.size() && std::isdigit(static_cast<unsigned char>(response[i])))
+            ++i;
+        const size_t length = i - begin;
+        if (length >= 18 && length <= 22)
+            return response.substr(begin, length);
+    }
+    return {};
+}
+
+bool readAtResponse(int fd, const char *command, std::string &response, unsigned int timeoutMs);
+
+std::string queryIccid(int fd)
+{
+    std::string response;
+    (void)readAtResponse(fd, "AT+CCID\r", response, 3000);
+    std::string iccid = extractIccid(response);
+    if (iccid.empty())
+    {
+        response.clear();
+        (void)readAtResponse(fd, "AT+ICCID\r", response, 3000);
+        iccid = extractIccid(response);
+    }
+    return iccid;
 }
 
 /**
@@ -220,6 +312,22 @@ int openAtPort()
     }
     tcflush(fd, TCIOFLUSH);
     return fd;
+}
+
+std::string queryApn(int fd)
+{
+    std::string response;
+    if (!readAtResponse(fd, "AT+CGDCONT?\r\n", response, 2000))
+        return {};
+    std::istringstream lines(response);
+    std::string line;
+    while (std::getline(lines, line))
+    {
+        char apn[101] = {};
+        if (sscanf(line.c_str(), "+CGDCONT: 1,\"%*[^\"]\",\"%100[^\"]", apn) == 1 && validApn(apn))
+            return apn;
+    }
+    return {};
 }
 
 /**
@@ -390,6 +498,13 @@ bool CellularManager::configureModem()
     if (fd < 0)
         return false;
 
+    const std::string iccid = queryIccid(fd);
+    if (!iccid.empty())
+    {
+        publishIccid(iccid);
+        fprintf(stderr, "[4g] SIM ICCID: %s\n", iccid.c_str());
+    }
+
     std::string response;
     char usbmodeCommand[64];
     snprintf(usbmodeCommand, sizeof(usbmodeCommand), "AT+GTUSBMODE=%d\r\n", kEcmMode);
@@ -423,8 +538,20 @@ bool CellularManager::configureModem()
         fprintf(stderr, "[4g] USB mode=%d is already ECM; skip mode switch\n", currentMode);
     }
 
-    const char *configuredApn = getenv("CELLULAR_APN");
-    const char *apn = configuredApn && configuredApn[0] ? configuredApn : kDefaultApn;
+    const std::string saved_apn = savedApn();
+    const std::string current_apn = queryApn(fd);
+    if (!current_apn.empty())
+        publishApn(current_apn);
+    const char *configured_apn = getenv("CELLULAR_APN");
+    const char *apn = !saved_apn.empty() ? saved_apn.c_str() :
+                      configured_apn && validApn(configured_apn) ? configured_apn : kDefaultApn;
+    if (!saved_apn.empty() && saved_apn != current_apn &&
+        readAtResponse(fd, "AT+GTRNDIS?\r\n", response, 2000) &&
+        dataPlaneActive(response) && !readAtResponse(fd, "AT+GTRNDIS=0,1\r\n", response, 5000))
+    {
+        close(fd);
+        return false;
+    }
     char cgdcont[256];
     const int written = snprintf(cgdcont, sizeof(cgdcont), "AT+CGDCONT=1,\"IP\",\"%s\"\r\n", apn);
     if (written <= 0 || (size_t)written >= sizeof(cgdcont) ||
@@ -434,6 +561,7 @@ bool CellularManager::configureModem()
         close(fd);
         return false;
     }
+    publishApn(apn);
 
     // 注册查询失败不立即退出，部分 Modem 仍可继续完成 ECM 激活，因此此处允许进入激活重试。
     (void)waitRegistration(fd);
@@ -607,12 +735,28 @@ bool CellularManager::start()
     modem_ipv4_.clear();
     modem_dns1_.clear();
     modem_dns2_.clear();
+    unlink("/tmp/4g_apn");
+    const bool saved_apn = !savedApn().empty();
     const bool hasIpv4 = !interface_name_.empty() && network_interface_has_ipv4(interface_name_.c_str());
     fprintf(stderr, "[4g] startup: %s exists=%s ipv4=%s\n",
             interface_name_.empty() ? kDefaultInterface : interface_name_.c_str(),
             interface_name_.empty() ? "no" : "yes", hasIpv4 ? "yes" : "no");
-    if (hasIpv4)
+    if (hasIpv4 && !saved_apn)
     {
+        const int fd = openAtPort();
+        if (fd >= 0)
+        {
+            const std::string iccid = queryIccid(fd);
+            if (!iccid.empty())
+            {
+                publishIccid(iccid);
+                fprintf(stderr, "[4g] SIM ICCID: %s\n", iccid.c_str());
+            }
+            const std::string apn = queryApn(fd);
+            if (!apn.empty())
+                publishApn(apn);
+            close(fd);
+        }
         fprintf(stderr, "[4g] %s already has IPv4; ECM startup skipped\n", interface_name_.c_str());
         return true;
     }
@@ -650,7 +794,7 @@ bool CellularManager::start()
     }
     bringInterfaceUp(interface_name_);
     logLinkState();
-    if (network_interface_has_ipv4(interface_name_.c_str()))
+    if (!saved_apn && network_interface_has_ipv4(interface_name_.c_str()))
     {
         fprintf(stderr, "[4g] %s IPv4 is ready\n", interface_name_.c_str());
         return true;
@@ -678,4 +822,16 @@ bool CellularManager::start()
     fprintf(stderr, "[4g] %s has no IPv4 after DHCP/AT fallback; keep application running\n",
             interface_name_.c_str());
     return false;
+}
+
+int CellularManager::queryDialState(int fd)
+{
+    std::string response;
+    (void)readAtResponse(fd, "AT+GTRNDIS?\r\n", response, 2000);
+    const auto pos = response.find("+GTRNDIS:");
+    int state = -1;
+    if (pos != std::string::npos && sscanf(response.c_str() + pos, "+GTRNDIS: %d", &state) == 1 &&
+        (state == 0 || state == 1))
+        return state;
+    return -1;
 }

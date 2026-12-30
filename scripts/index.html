@@ -11,13 +11,13 @@
             font-family: 'Segoe UI', Tahoma, sans-serif;
             background: #f0f2f5;
             color: #1a1a2e;
-            padding: 10px 12px;
             display: flex;
             flex-direction: column;
             overflow: hidden;
         }
         /* 不限制 1200px，面板铺满整个可视区域 */
         .container {
+            --sidebar-width: 154px;
             flex: 1 1 auto;
             min-height: 0;
             width: 100%;
@@ -28,20 +28,18 @@
         .tab-nav {
             flex: none;
             display: flex;
-            flex-wrap: wrap;
-            gap: 6px;
+            align-items: stretch;
+            padding-left: var(--sidebar-width);
             background: #fff;
-            padding: 10px 16px;
-            border-radius: 8px;
-            box-shadow: 0 2px 4px rgba(0,0,0,0.08);
-            margin-bottom: 10px;
+            border-bottom: 1px solid #d0d7de;
+            min-height: 50px;
         }
         .tab-nav button {
             background: transparent;
             border: none;
-            padding: 8px 18px;
+            min-width: 0;
+            padding: 8px 22px;
             font-size: 1rem;
-            border-radius: 4px;
             cursor: pointer;
             transition: 0.2s;
             color: #1a1a2e;
@@ -51,6 +49,41 @@
         .tab-nav button.active {
             background: #0f4b8a;
             color: #fff;
+        }
+        .page-layout {
+            flex: 1 1 auto;
+            min-height: 0;
+            display: grid;
+            grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
+            grid-template-rows: minmax(0, 1fr);
+        }
+        .page-layout.full-width { grid-template-columns: minmax(0, 1fr); }
+        .page-options {
+            min-height: 0;
+            overflow-y: auto;
+            background: #f0f2f5;
+            border-right: 1px solid #d0d7de;
+            padding: 10px 8px;
+        }
+        .page-options button {
+            width: 100%;
+            display: block;
+            margin-bottom: 4px;
+            padding: 9px 10px;
+            border: 0;
+            border-left: 3px solid transparent;
+            background: transparent;
+            color: #1a1a2e;
+            text-align: left;
+            font: inherit;
+            cursor: pointer;
+        }
+        .page-options button:hover { background: #e4e9ef; }
+        .page-options button[aria-current="true"] {
+            background: #e1ebf5;
+            border-left-color: #0f4b8a;
+            color: #0f4b8a;
+            font-weight: 700;
         }
         .live-player {
             flex: 1 1 auto;
@@ -115,16 +148,6 @@
             color: #555;
         }
         /* 日志页：运行日志 / 报警日志切换与报警表格 */
-        .log-view-tabs { display: flex; gap: 8px; margin-bottom: 10px; flex-wrap: wrap; }
-        .log-view-btn {
-            height: 32px; padding: 0 14px;
-            font-size: 0.88rem; font-weight: 700;
-            background: #f2f4f7; color: #445;
-            border: 1px solid #dfe3e8; border-radius: 5px;
-            cursor: pointer;
-        }
-        .log-view-btn:hover { background: #e8ecf1; }
-        .log-view-btn.active { background: #d9372b; border-color: #d9372b; color: #fff; }
         .alarm-filter {
             display: flex; align-items: center; gap: 10px;
             flex-wrap: wrap; margin-bottom: 10px;
@@ -300,10 +323,7 @@
         .tab-page {
             display: none;
             background: #ffffff;
-            border-radius: 8px;
             padding: 14px 16px;
-            box-shadow: 0 2px 8px rgba(0,0,0,0.06);
-            flex: 1 1 auto;
             min-height: 0;
             overflow: auto;
         }
@@ -464,16 +484,6 @@
             font-weight: 600;
         }
 
-        .signal-display {
-            background: #f6f8fa;
-            padding: 8px 16px;
-            border-radius: 4px;
-            border: 1px solid #e1e4e8;
-            font-weight: 600;
-            display: inline-block;
-            margin-right: 10px;
-        }
-
         .config-section {
             margin-bottom: 20px;
             padding: 16px;
@@ -485,6 +495,40 @@
             font-size: 1.1rem;
             color: #0f4b8a;
             margin-bottom: 10px;
+        }
+        .network-details { --network-label-width: 9rem; }
+        .network-interface { padding: 14px 0 18px; border-bottom: 1px solid #e1e4e8; }
+        .network-interface h3 { margin-bottom: 12px; color: #263746; font-size: 1rem; }
+        .network-interface h3 span { margin-left: 8px; color: #56616b; font-size: 0.875rem; font-weight: 500; }
+        .network-fields { display: grid; gap: 8px; max-width: 34rem; }
+        .network-field {
+            display: grid;
+            grid-template-columns: var(--network-label-width) minmax(0, 1fr);
+            align-items: center;
+            gap: 10px;
+            font-size: 0.875rem;
+        }
+        .network-field > :first-child { color: #56616b; }
+        .network-field .value, .network-field input {
+            min-width: 0;
+            width: 100%;
+            min-height: 32px;
+            padding: 6px 9px;
+            border: 1px solid #d9e1e5;
+            border-radius: 4px;
+            font: inherit;
+        }
+        .network-field .value { background: #f2f6f7; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+        .network-field input { background: #fff; color: inherit; }
+        .network-field input:focus-visible { outline: 2px solid #2678c9; outline-offset: 1px; }
+        .network-save { display: grid; grid-template-columns: var(--network-label-width) minmax(0, 1fr); gap: 8px 10px; max-width: 34rem; margin-top: 14px; }
+        .network-save > * { grid-column: 2; }
+        .network-save .btn { width: 100%; background: #2678c9; }
+        .network-save .btn:hover:not(:disabled) { background: #1b65ac; }
+        #apnResult:empty { display: none; }
+        #cellularForm { margin-bottom: 14px; }
+        @media (max-width: 600px) {
+            .network-details { --network-label-width: 6rem; }
         }
         .config-fields {
             width: 100%;
@@ -592,8 +636,13 @@
         }
 
         @media (max-width: 600px) {
+            .container { --sidebar-width: 88px; }
             .grid-2col { grid-template-columns: 1fr; }
-            .tab-nav button { flex: 1 1 40%; }
+            .tab-nav button { flex: 1 1 0; padding: 8px 2px; font-size: 0.875rem; }
+            .page-options { padding: 8px 4px; }
+            .page-options button { padding: 8px 4px; font-size: 0.8125rem; }
+            .tab-page { padding: 10px; }
+            #diskDetail { overflow-x: auto; }
             .config-field { grid-template-columns: 1fr; }
             .config-key {
                 border-right: none;
@@ -606,17 +655,31 @@
 <div class="container">
     <div id="toast"></div>
 
-    <nav class="tab-nav" id="tabNav">
-        <button class="active" data-tab="tab-status">📊 状态</button>
-        <button data-tab="tab-net">📶 网络</button>
-        <button data-tab="tab-config">⚙️ 配置</button>
-        <button data-tab="tab-logs">📝 日志</button>
-        <button data-tab="tab-file">📂 文件</button>
-        <button data-tab="tab-live">▶ 实时预览</button>
+    <nav class="tab-nav" id="tabNav" aria-label="主导航">
+        <button type="button" data-tab="tab-live">预览</button>
+        <button type="button" class="active" data-tab="tab-config" aria-current="true">配置</button>
+        <button type="button" data-tab="tab-file">回放</button>
+        <button type="button" data-tab="tab-logs">日志</button>
     </nav>
 
-    <!-- 状态页（保持不变） -->
-    <div id="tab-status" class="tab-page active">
+    <div class="page-layout">
+    <nav class="page-options" id="pageOptions" aria-label="页内选项">
+        <div data-options="tab-config">
+            <button type="button" data-page="network-config" aria-current="true">网络配置</button>
+            <button type="button" data-page="system-config">系统配置</button>
+            <button type="button" data-page="tab-status">系统状态</button>
+        </div>
+        <div data-options="tab-file" hidden>
+            <button type="button" data-page="tab-file" data-path="/data/records" aria-current="true">录像文件</button>
+            <button type="button" data-page="tab-file" data-path="/data/onvif_photos">抓拍文件</button>
+        </div>
+        <div data-options="tab-logs" hidden>
+            <button type="button" data-page="tab-logs" data-logview="app" aria-current="true">程序运行日志</button>
+            <button type="button" data-page="tab-logs" data-logview="alarm">报警日志</button>
+        </div>
+    </nav>
+
+    <div id="tab-status" class="tab-page">
         <h2>📊 系统状态</h2>
         <div id="statusGrid" class="grid-2col"></div>
         <div id="diskDetail" style="margin-top:16px; background:#f6f8fa; padding:12px; border-radius:6px; border:1px solid #e1e4e8;">
@@ -636,30 +699,65 @@
         </div>
     </div>
 
-    <!-- 网络页（保持不变） -->
-    <div id="tab-net" class="tab-page">
-        <h2>📶 网络与4G</h2>
-        <div id="netGrid" class="grid-2col"></div>
-        <div class="flex-row" style="margin-top:8px; margin-bottom:8px;">
-            <span class="signal-display" id="signalDisplay">📶 信号强度: 获取中...</span>
-            <span style="font-size:0.8rem; color:#888;">(自动更新 15s)</span>
+    <div id="network-config" class="tab-page active">
+        <h2>网络配置</h2>
+        <div class="network-details">
+            <section class="network-interface" id="network-eth0">
+                <h3>eth0 <span>以太网</span></h3>
+                <dl class="network-fields" id="net-eth0">
+                    <div class="network-field"><dt>MAC 地址</dt><dd class="value" data-field="mac">—</dd></div>
+                    <div class="network-field"><dt>IPv4 地址</dt><dd class="value" data-field="ipv4">—</dd></div>
+                    <div class="network-field"><dt>IPv4 子网掩码</dt><dd class="value" data-field="netmask">—</dd></div>
+                    <div class="network-field"><dt>IPv4 广播地址</dt><dd class="value" data-field="broadcast">—</dd></div>
+                    <div class="network-field"><dt>IPv6 地址 / 前缀</dt><dd class="value" data-field="ipv6">—</dd></div>
+                    <div class="network-field"><dt>IPv4 网关</dt><dd class="value" data-field="gateway">—</dd></div>
+                </dl>
+            </section>
+            <section class="network-interface" id="network-eth1">
+                <h3>eth1 <span>4G 网卡</span></h3>
+                <form class="network-fields" id="cellularForm">
+                    <div class="network-field">
+                        <label for="cellularApn">APN 名称</label>
+                        <input id="cellularApn" type="text" maxlength="100" autocomplete="off">
+                    </div>
+                    <dl class="network-fields">
+                        <div class="network-field"><dt>信号强度（%）</dt><dd class="value" id="signalDisplay">获取中…</dd></div>
+                        <div class="network-field"><dt>4G IP</dt><dd class="value" id="cellularIp">获取中…</dd></div>
+                        <div class="network-field"><dt>拨号状态</dt><dd class="value" id="dialDisplay">获取中…</dd></div>
+                        <div class="network-field"><dt>SIM 卡号</dt><dd class="value" id="iccidDisplay">获取中…</dd></div>
+                    </dl>
+                </form>
+                <dl class="network-fields" id="net-eth1">
+                    <div class="network-field"><dt>MAC 地址</dt><dd class="value" data-field="mac">—</dd></div>
+                    <div class="network-field"><dt>IPv4 子网掩码</dt><dd class="value" data-field="netmask">—</dd></div>
+                    <div class="network-field"><dt>IPv4 广播地址</dt><dd class="value" data-field="broadcast">—</dd></div>
+                    <div class="network-field"><dt>IPv6 地址 / 前缀</dt><dd class="value" data-field="ipv6">—</dd></div>
+                    <div class="network-field"><dt>IPv4 网关</dt><dd class="value" data-field="gateway">—</dd></div>
+                </dl>
+                <div class="network-save">
+                    <button class="btn" type="submit" form="cellularForm" id="saveCellularApn">保存</button>
+                    <span id="apnResult" role="status"></span>
+                </div>
+            </section>
+            <section class="network-interface" id="network-wlan0">
+                <h3>wlan0 <span>无线网卡</span></h3>
+                <dl class="network-fields" id="net-wlan0">
+                    <div class="network-field"><dt>MAC 地址</dt><dd class="value" data-field="mac">—</dd></div>
+                    <div class="network-field"><dt>IPv4 地址</dt><dd class="value" data-field="ipv4">—</dd></div>
+                    <div class="network-field"><dt>IPv4 子网掩码</dt><dd class="value" data-field="netmask">—</dd></div>
+                    <div class="network-field"><dt>IPv4 广播地址</dt><dd class="value" data-field="broadcast">—</dd></div>
+                    <div class="network-field"><dt>IPv6 地址 / 前缀</dt><dd class="value" data-field="ipv6">—</dd></div>
+                    <div class="network-field"><dt>IPv4 网关</dt><dd class="value" data-field="gateway">—</dd></div>
+                </dl>
+            </section>
         </div>
-        <div class="flex-row">
-            <button class="btn success" onclick="modules.net.action('up')">📡 启动4G</button>
-            <button class="btn warning" onclick="modules.net.action('down')">⏹️ 停止4G</button>
-            <button class="btn" onclick="modules.net.action('restart')">🔄 重启4G</button>
-        </div>
-        <div class="flex-row">
-            <input type="text" id="ping-ip" value="8.8.8.8" style="flex:1; background:#fff; border:1px solid #ccc; padding:6px 10px; border-radius:4px; font-weight:600;">
-            <button class="btn" onclick="modules.net.action('ping')">🏓 Ping</button>
-        </div>
-        <div id="netResult" style="margin-top:8px; background:#f6f8fa; padding:8px; border-radius:4px; border:1px solid #e1e4e8; font-family:monospace; white-space:pre-wrap; min-height:40px; font-weight:600;"></div>
+        <div class="flex-row"><input type="text" id="ping-ip" aria-label="Ping 目标地址" value="8.8.8.8" style="flex:1; min-width:0; background:#fff; border:1px solid #ccc; padding:6px 10px; border-radius:4px; font-weight:600;"><button class="btn" onclick="modules.net.action('ping')">Ping</button><button class="btn" onclick="modules.net.refresh()">刷新网络状态</button></div>
+        <p id="networkDns" role="status">系统 DNS：获取中…</p>
+        <div id="netResult" role="status" style="margin-top:8px; background:#fff; padding:8px; border-radius:4px; border:1px solid #e1e4e8; font-family:monospace; white-space:pre-wrap; min-height:40px; font-weight:600;"></div>
     </div>
 
-    <!-- ========== 配置页（顺序：dxzh_qnq → udp_online.conf → rtsp_auth.conf → device.conf） ========== -->
-    <div id="tab-config" class="tab-page">
-        <h2>⚙️ 配置与 dxzh_qnq 服务</h2>
-
+    <div id="system-config" class="tab-page">
+        <h2>系统配置</h2>
         <!-- 1. dxzh_qnq 服务控制（最上方） -->
         <div class="service-control">
             <h3>🔧 dxzh_qnq 服务</h3>
@@ -730,10 +828,6 @@
 
     <div id="tab-logs" class="tab-page">
         <h2>📝 日志</h2>
-        <div class="log-view-tabs">
-            <button class="log-view-btn active" data-logview="app">程序运行日志</button>
-            <button class="log-view-btn" data-logview="alarm">报警日志</button>
-        </div>
         <div id="logAppView" class="process-area active" style="display:block;background:#fff;">
             <div class="flex-row">
                 <label for="onvif-log-lines" style="font-weight:700;color:#0f4b8a;">显示行数</label>
@@ -784,7 +878,7 @@
     <div id="tab-file" class="tab-page">
         <h2>📂 文件浏览</h2>
         <div class="flex-row">
-            <input type="text" id="file-path" value="/data/onvif_photos" style="flex:1; background:#fff; border:1px solid #ccc; padding:6px 10px; border-radius:4px; font-weight:600;">
+            <input type="text" id="file-path" aria-label="文件路径" value="/data/records" style="flex:1; min-width:0; background:#fff; border:1px solid #ccc; padding:6px 10px; border-radius:4px; font-weight:600;">
             <button class="btn" onclick="modules.file.action('list')">📋 列表</button>
             <button class="btn" onclick="modules.file.action('view')">👁️ 查看</button>
             <button class="btn warning" onclick="modules.file.action('edit')">✏️ 编辑</button>
@@ -902,6 +996,7 @@
         </div>
     </div>
 </div>
+</div>
 
 <script>
     // ============================================================
@@ -911,6 +1006,7 @@
         const url = `/cgi-bin/${endpoint}`;
         fetch(url, {
             method: 'POST',
+            cache: 'no-store',
             headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
             body: data ? new URLSearchParams(data).toString() : ''
         })
@@ -953,13 +1049,50 @@
     // Tab 切换
     // ============================================================
     const tabButtons = document.querySelectorAll('.tab-nav button');
+    const pageOptions = document.getElementById('pageOptions');
+    const optionGroups = pageOptions.querySelectorAll('[data-options]');
+
+    function showPage(pageId) {
+        document.querySelector('.tab-page.active').classList.remove('active');
+        document.getElementById(pageId).classList.add('active');
+        if (pageId === 'network-config') modules.net.refresh();
+        if (pageId === 'tab-status') modules.status.fetch();
+    }
+
     tabButtons.forEach(btn => {
-        btn.addEventListener('click', function() {
-            tabButtons.forEach(b => b.classList.remove('active'));
-            this.classList.add('active');
-            const tabId = this.dataset.tab;
-            document.querySelectorAll('.tab-page').forEach(p => p.classList.remove('active'));
-            document.getElementById(tabId).classList.add('active');
+        btn.addEventListener('click', () => {
+            tabButtons.forEach(button => {
+                button.classList.toggle('active', button === btn);
+                button.setAttribute('aria-current', String(button === btn));
+            });
+            const tabId = btn.dataset.tab;
+            const preview = tabId === 'tab-live';
+            pageOptions.hidden = preview;
+            pageOptions.parentElement.classList.toggle('full-width', preview);
+            optionGroups.forEach(group => { group.hidden = group.dataset.options !== tabId; });
+            const selected = pageOptions.querySelector('[data-options="' + tabId + '"] [aria-current="true"]');
+            showPage(selected ? selected.dataset.page : tabId);
+            if (tabId === 'tab-file' && !modules.file.currentPath) selected.click();
+        });
+    });
+
+    pageOptions.querySelectorAll('[data-page]').forEach(button => {
+        button.addEventListener('click', () => {
+            button.parentElement.querySelector('[aria-current="true"]').removeAttribute('aria-current');
+            button.setAttribute('aria-current', 'true');
+            showPage(button.dataset.page);
+
+            if (button.dataset.path) {
+                document.getElementById('file-path').value = button.dataset.path;
+                modules.file.currentPath = button.dataset.path;
+                modules.file.showList();
+            }
+            if (button.dataset.logview) {
+                const showAlarm = button.dataset.logview === 'alarm';
+                document.getElementById('logAppView').style.display = showAlarm ? 'none' : 'block';
+                document.getElementById('logAlarmView').style.display = showAlarm ? 'block' : 'none';
+                if (showAlarm) modules.alarmLog.fetch();
+            }
         });
     });
 
@@ -1031,16 +1164,17 @@
 
     // ---------- 网络模块 ----------
     modules.net = {
+        interfaces: ['eth0', 'eth1', 'wlan0'],
+        apnDirty: false,
+        savingApn: false,
+        modemRequest: 0,
         fetchStatus: function() {
             callCGI('net.sh', { action: 'status' }, (json) => {
                 if (json.status === 'success') {
-                    const filteredData = {};
-                    for (const [iface, info] of Object.entries(json.data)) {
-                        if (iface !== 'Featureid0' && iface !== 'p2p0') {
-                            filteredData[iface] = info;
-                        }
-                    }
-                    this.render(filteredData);
+                    this.render(json.data || {});
+                    document.getElementById('networkDns').textContent = '系统 DNS：' + (json.dns || '—');
+                } else {
+                    document.getElementById('networkDns').textContent = '网络状态获取失败';
                 }
             });
         },
@@ -1048,19 +1182,61 @@
             callCGI('net.sh', { action: 'signal' }, (json) => {
                 const display = document.getElementById('signalDisplay');
                 if (json.status === 'success') {
-                    display.textContent = '📶 信号强度: ' + json.data;
+                    display.textContent = json.data;
                 } else {
-                    display.textContent = '📶 信号强度: ' + (json.message || '获取失败');
+                    display.textContent = json.message || '暂无数据';
+                }
+            });
+        },
+        fetchModem: function() {
+            const request = ++this.modemRequest;
+            callCGI('net.sh', { action: 'modem' }, (json) => {
+                if (request !== this.modemRequest) return;
+                const data = json.status === 'success' ? json.data : {};
+                const dial = { '-1': '拨号失败', 0: '拨号失败', 1: '拨号成功', 2: '正在拨号' };
+                document.getElementById('dialDisplay').textContent = dial[data.dial] || '正在拨号';
+                if (data.iccid) {
+                    document.getElementById('iccidDisplay').textContent = data.iccid;
+                }
+                if (data.apn && !this.apnDirty && !this.savingApn) {
+                    document.getElementById('cellularApn').value = data.apn;
                 }
             });
         },
         render: function(data) {
-            const grid = document.getElementById('netGrid');
-            let html = '';
-            for (const [iface, info] of Object.entries(data)) {
-                html += `<div class="grid-item"><span class="label">${iface}</span><span class="value">${info}</span></div>`;
+            document.getElementById('cellularIp').textContent = data.eth1?.ipv4 || '—';
+            this.interfaces.forEach((name) => {
+                const info = data[name] || {};
+                const fields = document.getElementById('net-' + name).querySelectorAll('[data-field]');
+                fields.forEach(field => {
+                    field.textContent = info[field.dataset.field] || '—';
+                });
+            });
+        },
+        saveApn: function() {
+            if (this.savingApn) return;
+            const input = document.getElementById('cellularApn');
+            const button = document.getElementById('saveCellularApn');
+            const result = document.getElementById('apnResult');
+            const apn = input.value.trim();
+            if (!/^[A-Za-z0-9._-]{1,100}$/.test(apn)) {
+                result.textContent = 'APN 格式无效';
+                return;
             }
-            grid.innerHTML = html || '<div class="grid-item full">无网络接口信息</div>';
+            this.savingApn = true;
+            input.disabled = button.disabled = true;
+            callCGI('net.sh', { action: 'set_apn', apn }, (json) => {
+                this.savingApn = false;
+                input.disabled = button.disabled = false;
+                if (json.status === 'success') {
+                    this.apnDirty = false;
+                    input.value = apn;
+                    result.textContent = 'APN 已保存，重启设备后生效';
+                    this.fetchModem();
+                } else {
+                    result.textContent = json.message || 'APN 保存失败';
+                }
+            });
         },
         action: function(action) {
             const extra = {};
@@ -1080,11 +1256,24 @@
                 }
             });
         },
-        init: function() {
+        refresh: function() {
             this.fetchStatus();
             this.fetchSignal();
-            setInterval(() => this.fetchStatus(), 15000);
-            setInterval(() => this.fetchSignal(), 15000);
+            this.fetchModem();
+        },
+        init: function() {
+            document.getElementById('cellularForm').addEventListener('submit', event => {
+                event.preventDefault();
+                this.saveApn();
+            });
+            document.getElementById('cellularApn').addEventListener('input', () => {
+                this.apnDirty = true;
+                document.getElementById('apnResult').textContent = '';
+            });
+            this.refresh();
+            setInterval(() => {
+                if (document.getElementById('network-config').classList.contains('active')) this.refresh();
+            }, 15000);
         }
     };
 
@@ -1215,24 +1404,12 @@
         },
         init: function() {
             this.today();
-            // 运行日志每 5s 自动刷新，报警日志只在打开/查询时读取，避免频繁扫文件。
-            document.querySelectorAll('.log-view-btn').forEach(btn => {
-                btn.addEventListener('click', () => {
-                    document.querySelectorAll('.log-view-btn').forEach(other => {
-                        other.classList.toggle('active', other === btn);
-                    });
-                    const showAlarm = btn.dataset.logview === 'alarm';
-                    document.getElementById('logAppView').style.display = showAlarm ? 'none' : 'block';
-                    document.getElementById('logAlarmView').style.display = showAlarm ? 'block' : 'none';
-                    if (showAlarm) this.fetch();
-                });
-            });
         }
     };
 
     // ---------- 文件模块 ----------
     modules.file = {
-        currentPath: '/data/onvif_photos',
+        currentPath: '',
         isViewMode: false,
 
         action: function(action) {
@@ -1457,6 +1634,7 @@
             const listElem = document.getElementById('fileList');
             listElem.innerHTML = '<li>加载中...</li>';
             callCGI('file.sh', { action: 'list', path }, (json) => {
+                if (path !== this.currentPath) return;
                 if (json.status === 'success') {
                     this.renderList(json.data, path);
                 } else {
@@ -1526,14 +1704,6 @@
             document.getElementById('fileViewContainer').style.display = 'none';
             this.isViewMode = false;
             this.loadList(this.currentPath);
-        },
-
-        init: function() {
-            document.getElementById('file-path').value = '/data/onvif_photos';
-            this.currentPath = '/data/onvif_photos';
-            this.loadList('/data/onvif_photos');
-            document.getElementById('fileListContainer').style.display = 'block';
-            document.getElementById('fileViewContainer').style.display = 'none';
         }
     };
 
@@ -2003,7 +2173,6 @@
         refreshOnvifUpgradeStatus();
         modules.logs.init();
         modules.alarmLog.init();
-        modules.file.init();
         modules.status.init();
         modules.net.init();
     };

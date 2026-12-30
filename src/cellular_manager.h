@@ -69,6 +69,9 @@ public:
      */
     static const char *atDevicePath();
 
+    // 查询已打开串口的 ECM 拨号状态，返回 1、0 或 -1（未知）。
+    static int queryDialState(int fd);
+
 private:
     // 私有构造函数，配合 instance() 实现单例。
     /**

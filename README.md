@@ -422,10 +422,11 @@ cp scripts/index.html         /www/html/index.html
 cp scripts/ptz.sh             /www/html/cgi-bin/ptz.sh   # 云台/抓拍/录像接口（校验 + 转发）
 cp build/ptz_cli              /www/html/cgi-bin/ptz_cli  # 云台 socket 客户端（随程序编译）
 cp scripts/alarm_log.sh       /www/html/cgi-bin/alarm_log.sh  # 报警日志查询（时间区间）
+cp scripts/net.sh             /www/html/cgi-bin/net.sh        # 网卡详情和 4G APN
 cp <下载的 mpegts.min.js>     /www/html/mpegts.min.js   # FLV 播放（低延迟）
 cp <下载的 hls.min.js>        /www/html/hls.min.js      # HLS 回退（可选）
 chmod 0644 /www/html/index.html /www/html/mpegts.min.js /www/html/hls.min.js
-chmod 0755 /www/html/cgi-bin/ptz.sh /www/html/cgi-bin/ptz_cli /www/html/cgi-bin/alarm_log.sh
+chmod 0755 /www/html/cgi-bin/ptz.sh /www/html/cgi-bin/ptz_cli /www/html/cgi-bin/alarm_log.sh /www/html/cgi-bin/net.sh
 ```
 
 两个播放库都不随仓库分发：
@@ -806,6 +807,12 @@ reboot
 ```
 
 主站通过 `83H` 主动拍照时，终端先原样返回 `83H`。预置位为 0 时拍摄当前位置；非 0 时先调用 ONVIF 转到对应预置位，成功后等待 1 秒再拍摄。若预置位调用失败，记录错误并回退为拍摄当前位置。照片生成后终端发送 `84H`，只有收到主站对 10 字节数据域的原样应答后才进入 `85H` 分包发送；未收到应答时每 3 秒重发一次 `84H`，最多发送 5 次。程序还会每 20 分钟触发一次终端主动拍照上传。
+
+## 网络配置与 4G 状态
+
+网页的“配置”页提供 `eth0`、`eth1`、`wlan0` 的链路、IPv4、IPv6 和网关信息。左侧网卡列表可跳转到相应详情。网页通过 `net.sh` 读取 SIM ICCID、拨号状态和信号强度。
+
+APN 输入框优先显示已保存的配置，其次显示程序读到的调制解调器 APN。保存时 CGI 原子替换 `/opt/sample/svp/cellular.conf`，因此 CGI 运行用户需要该目录的写权限。重启设备后，蜂窝管理器优先应用已保存的 APN，其次使用 `CELLULAR_APN`，默认值为 `CHN-TELECOM`。部署此功能需要同时更新网页、网络 CGI 和主程序。
 
 ## 4G 信号与水印
 
